@@ -7120,8 +7120,148 @@ document.addEventListener('DOMContentLoaded', function() {
       if (flt && flt.value.trim() !== '' && typeof flt.oninput === 'function') {
         flt.oninput();
       }
+      syncOpenSpModalProducts();
     }
   }
+
+  function syncOpenSpModalProducts() {
+    var spModal = document.getElementById('sp-modal');
+    var box = document.getElementById('sp-list');
+    if (!spModal || spModal.style.display !== 'block' || !box) return;
+
+    var curVal = (window.curShipRow && window.curShipRow.cells.length >= 4)
+      ? window.curShipRow.cells.item(3).querySelector('input').value
+      : '';
+    var curArr = curVal ? curVal.split(' / ') : [];
+
+    var otherUsed = {};
+    var allRs = document.getElementById('ship-list').rows;
+    for (var k = 0; k < allRs.length; k++) {
+      var rTr = allRs.item(k);
+      if (rTr.classList.contains('md-divider-row') || rTr.cells.length < 6) continue;
+      if (rTr !== window.curShipRow) {
+        var v = rTr.cells.item(3).querySelector('input').value;
+        if (v) {
+          var vs = v.split(' / ');
+          for (var u = 0; u < vs.length; u++) {
+            otherUsed[vs[u]] = true;
+          }
+        }
+      }
+    }
+
+    var existingTxts = {};
+    var existingItems = box.children;
+    for (var e = 0; e < existingItems.length; e++) {
+      var t = existingItems.item(e).dataset.txt || '';
+      if (t) existingTxts[t] = existingItems.item(e);
+    }
+
+    var inspectedTxts = {};
+    var rows = document.getElementById('list').rows;
+    var addedNew = false;
+
+    for (var j = 0; j < rows.length; j++) {
+      var rRow = rows.item(j);
+      if (rRow.classList.contains('dest-group-row') || rRow.cells.length < 8) continue;
+      var c = rRow.cells;
+      if (c.item(0).textContent.indexOf('検収済') === -1) continue;
+
+      var wtNode = c.item(5).firstChild;
+      var wt = (wtNode ? wtNode.textContent : c.item(5).textContent).replace(/,/g, '').trim();
+      var pit = c.item(6).textContent.trim();
+      var packTd = c.item(7);
+      var clone = packTd.cloneNode(true);
+      var oldBadge = clone.querySelector('.list-ship-badge');
+      if (oldBadge) oldBadge.parentNode.removeChild(oldBadge);
+      var pk = clone.textContent.trim();
+
+      var txt = c.item(2).textContent.trim() + ' ' + wt + '（' + pk + '）';
+      inspectedTxts[txt] = true;
+
+      if (otherUsed[txt]) {
+        if (existingTxts[txt]) {
+          existingTxts[txt].dataset.usedByOther = '1';
+          existingTxts[txt].style.display = 'none';
+        }
+        continue;
+      }
+
+      if (!existingTxts[txt]) {
+        var d = document.createElement('div');
+        var isSel = (curArr.indexOf(txt) !== -1);
+        d.dataset.txt = txt;
+        d.dataset.wt = wt;
+        d.dataset.pit = pit;
+        d.dataset.sel = isSel ? '1' : '';
+        d.style.cssText = 'padding:10px 8px;border-bottom:1px solid #eee;cursor:pointer;font-size:14px;' + (isSel ? 'background:#e6f4ea;font-weight:bold;color:#1e8e3e' : '');
+        d.textContent = isSel ? ('✅ ' + txt + '（タップで解除）') : txt;
+        d.onclick = function() {
+          var wtInp = window.curShipRow.cells.item(2).querySelector('input');
+          var inp = window.curShipRow.cells.item(3).querySelector('input');
+          var cnt = window.curShipRow.cells.item(4).querySelector('input');
+          var whInp = window.curShipRow.cells.item(5).querySelector('input');
+          var arr = inp.value ? inp.value.split(' / ') : new Array();
+          var itemTxt = this.dataset.txt;
+          var idx = arr.indexOf(itemTxt);
+          if (idx === -1) {
+            arr.push(itemTxt);
+            inp.value = arr.join(' / ');
+            cnt.value = (parseInt(cnt.value) || 0) + 1;
+            this.dataset.sel = '1';
+            this.style.background = '#e6f4ea';
+            this.style.fontWeight = 'bold';
+            this.style.color = '#1e8e3e';
+            this.textContent = '✅ ' + itemTxt + '（タップで解除）';
+          } else {
+            arr.splice(idx, 1);
+            inp.value = arr.join(' / ');
+            var nv = (parseInt(cnt.value) || 1) - 1;
+            cnt.value = nv > 0 ? nv : '';
+            this.dataset.sel = '';
+            this.style.background = '';
+            this.style.fontWeight = '';
+            this.style.color = '';
+            this.textContent = itemTxt;
+          }
+          var sum = 0;
+          var pits = new Array();
+          var items = document.getElementById('sp-list').children;
+          for (var m = 0; m < items.length; m++) {
+            var el = items.item(m);
+            if (el.dataset.sel === '1') {
+              sum += parseFloat(el.dataset.wt) || 0;
+              var pVal = el.dataset.pit;
+              if (pVal && pits.indexOf(pVal) === -1) {
+                pits.push(pVal);
+              }
+            }
+          }
+          whInp.value = pits.join(' / ');
+          wtInp.value = arr.length > 0 ? Math.round(sum * 1000) / 1000 : '';
+        };
+        box.appendChild(d);
+        addedNew = true;
+      }
+    }
+
+    for (var key in existingTxts) {
+      if (Object.prototype.hasOwnProperty.call(existingTxts, key) && !inspectedTxts[key]) {
+        var remEl = existingTxts[key];
+        if (remEl.dataset.sel !== '1' && remEl.parentNode === box) {
+          box.removeChild(remEl);
+        }
+      }
+    }
+
+    if (addedNew) {
+      var spQ = document.getElementById('sp-q');
+      if (spQ && spQ.value.trim() !== '' && typeof spQ.oninput === 'function') {
+        spQ.oninput();
+      }
+    }
+  }
+
   // 2端末間リアルタイム自動同期（後半：車両一覧・日報・その他設定の同期＋3秒タイマー）
   function applyRealtimeShipRows(shipRows) {
     if (!Array.isArray(shipRows)) return;
