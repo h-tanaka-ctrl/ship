@@ -6696,7 +6696,8 @@ var currentFileId = localStorage.getItem('ship_selected_file_id') || '';
     'getCoilFlagsMap',
     'deleteDailyReportDay',
     'recordWorkFinish',
-    'updateRemainingCountCell'
+    'updateRemainingCountCell',
+    'getRealtimeSyncState'
   ];
 
   function createGasRunner(successCb, failureCb, userObj) {
@@ -6987,6 +6988,271 @@ function loadAllDataForCurrentFile() {
 document.addEventListener('DOMContentLoaded', function() {
   reloadShipFileList();
 });
+
+// 2端末間リアルタイム自動同期（前半：製品一覧・検索画面の同期）
+(function() {
+  var rtTimer = null;
+  var rtInFlight = false;
+  var lastProductSig = '';
+  var lastShipSig = '';
+  var lastReportSig = '';
+  var lastMiSig = '';
+  var lastMdSig = '';
+
+  function normSyncCode(s) {
+    return String(s || '')
+      .replace(/[！-～]/g, function(c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+      .replace(/[^0-9a-zA-Z]/g, '')
+      .toUpperCase()
+      .replace(/^0+/, '');
+  }
+
+  function applyRealtimeProducts(list) {
+    if (!Array.isArray(list)) return;
+    var sigParts = [];
+    for (var i = 0; i < list.length; i++) {
+      sigParts.push((list[i].barcode || '') + ':' + (list[i].inspected || ''));
+    }
+    var sig = sigParts.join('|');
+    if (sig === lastProductSig) return;
+    lastProductSig = sig;
+
+    var tb = document.getElementById('list');
+    if (!tb) return;
+
+    var stateMap = {};
+    for (var j = 0; j < list.length; j++) {
+      var k = normSyncCode(list[j].barcode);
+      if (k) stateMap[k] = (list[j].inspected === '検収済');
+    }
+
+    var changed = false;
+    var rows = tb.rows;
+    var groupStats = {};
+
+    for (var r = 0; r < rows.length; r++) {
+      var tr = rows.item(r);
+      if (tr.classList.contains('dest-group-row') || tr.cells.length < 8) continue;
+
+      var rawBc = tr.dataset.code || (tr.cells.item(1).firstChild ? tr.cells.item(1).firstChild.textContent : tr.cells.item(1).textContent);
+      var codeKey = normSyncCode(rawBc);
+      var trimCode = String(rawBc || '').trim();
+
+      if (typeof inspectLockMap !== 'undefined' && inspectLockMap[trimCode]) {
+        continue;
+      }
+
+      if (Object.prototype.hasOwnProperty.call(stateMap, codeKey)) {
+        var wantDone = !!stateMap[codeKey];
+        var btn = tr.cells.item(0).querySelector('button');
+        var curDone = btn ? (btn.textContent.indexOf('検収済') !== -1) : false;
+
+        if (curDone !== wantDone) {
+          changed = true;
+          if (btn) {
+            btn.className = wantDone ? 'btn-inspected' : 'btn-uninspected';
+            btn.textContent = wantDone ? '✅ 検収済' : '未検収';
+          }
+          if (wantDone) tr.classList.add('inspected-row');
+          else tr.classList.remove('inspected-row');
+        }
+
+        var dName = tr.dataset.destGroup || tr.cells.item(2).textContent.trim() || '(向け先なし)';
+        if (!groupStats[dName]) groupStats[dName] = { total: 0, done: 0 };
+        groupStats[dName].total++;
+        if (wantDone) groupStats[dName].done++;
+      }
+    }
+
+    for (var h = 0; h < rows.length; h++) {
+      var hTr = rows.item(h);
+      if (!hTr.classList.contains('dest-group-row')) continue;
+      var gName = hTr.dataset.destGroup || '';
+      var stInfo = groupStats[gName];
+      if (stInfo) {
+        var isOpen = (typeof openDests !== 'undefined') ? !!openDests[gName] : false;
+        var isAllDone = (stInfo.total > 0 && stInfo.done === stInfo.total);
+        var hTd = hTr.cells.item(0);
+        if (hTd) {
+          var nextHdrText = (isOpen ? '▼ ' : '▶ ') + gName + '（全' + stInfo.total + 'コイル / 検収済 ' + stInfo.done + '）';
+          if (hTd.textContent !== nextHdrText) hTd.textContent = nextHdrText;
+        }
+        if (isAllDone) {
+          hTr.classList.add('inspected-row');
+          hTr.style.background = '#d4edda';
+        } else {
+          hTr.classList.remove('inspected-row');
+          hTr.style.background = '#eef3fc';
+        }
+      }
+    }
+
+    var detailCard = document.getElementById('detail-card');
+    var dCode = document.getElementById('d-code');
+    var scanBadge = document.getElementById('scan-badge');
+    if (detailCard && detailCard.style.display === 'block' && dCode && scanBadge) {
+      var shownRaw = (dCode.textContent || '').replace(/^バーコード:\s*/, '').trim();
+      var shownKey = normSyncCode(shownRaw);
+      if (shownKey && Object.prototype.hasOwnProperty.call(stateMap, shownKey)) {
+        var isShownDone = !!stateMap[shownKey];
+        if (isShownDone && scanBadge.textContent.indexOf('記録中') === -1) {
+          scanBadge.className = 'badge';
+          scanBadge.textContent = '✅ 検収済';
+        } else if (!isShownDone) {
+          scanBadge.className = 'badge upd';
+          scanBadge.textContent = '未検収';
+        }
+      }
+    }
+
+    if (changed) {
+      if (typeof checkAllDone === 'function') checkAllDone();
+      if (typeof updateZamCoilCount === 'function') updateZamCoilCount(list);
+      var flt = document.getElementById('filter');
+      if (flt && flt.value.trim() !== '' && typeof flt.oninput === 'function') {
+        flt.oninput();
+      }
+    }
+  }
+  // 2端末間リアルタイム自動同期（後半：車両一覧・日報・その他設定の同期＋3秒タイマー）
+  function applyRealtimeShipRows(shipRows) {
+    if (!Array.isArray(shipRows)) return;
+    if (typeof shipSaveTimer !== 'undefined' && shipSaveTimer) return;
+    var pad = document.getElementById('custom-numpad');
+    var spm = document.getElementById('sp-modal');
+    if ((pad && pad.style.display === 'block') || (spm && spm.style.display === 'block')) return;
+
+    var sig = JSON.stringify(shipRows);
+    if (sig === lastShipSig) return;
+    lastShipSig = sig;
+
+    cachedShipRows = shipRows;
+    if (typeof histMgr !== 'undefined') {
+      histMgr.lastShip = JSON.parse(sig);
+    }
+
+    var dataRows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
+    if (dataRows.length > 0) {
+      for (var i = 0; i < dataRows.length; i++) {
+        var d = (i < shipRows.length) ? shipRows[i] : { carNo: '', count: '', pit: '', weight: '', products: '' };
+        var c = dataRows[i].cells;
+        var inpCar = c.item(1).querySelector('input');
+        var inpWt = c.item(2).querySelector('input');
+        var inpPr = c.item(3).querySelector('input');
+        var inpCnt = c.item(4).querySelector('input');
+        var inpPit = c.item(5).querySelector('input');
+
+        if (document.activeElement !== inpCar) inpCar.value = d.carNo || '';
+        if (document.activeElement !== inpWt) inpWt.value = d.weight || '';
+        if (document.activeElement !== inpPr) inpPr.value = d.products || '';
+        if (document.activeElement !== inpCnt) inpCnt.value = d.count || '';
+        if (document.activeElement !== inpPit) inpPit.value = d.pit || '';
+      }
+      if (typeof formatShipUnits === 'function') formatShipUnits();
+      if (typeof checkShipRowsColor === 'function') checkShipRowsColor();
+      if (typeof applyMultiDayDividers === 'function') applyMultiDayDividers();
+    }
+    if (typeof updateRemainInfo === 'function') updateRemainInfo();
+    if (typeof updateZamCoilCount === 'function') updateZamCoilCount();
+  }
+
+  function applyRealtimeSubData(res) {
+    if (Array.isArray(res.reports) && res.reports.length > 0) {
+      var rSig = JSON.stringify(res.reports);
+      if (rSig !== lastReportSig) {
+        lastReportSig = rSig;
+        var drModal = document.getElementById('daily-report-modal');
+        var isDrEditing = (drModal && drModal.style.display === 'block' && typeof drUserEdited !== 'undefined' && drUserEdited);
+        if (!isDrEditing) {
+          for (var k = 0; k < res.reports.length; k++) {
+            res.reports[k].dayIndex = Number(res.reports[k].dayIndex) || (k + 1);
+          }
+          dailyReportsCache = res.reports;
+          if (drModal && drModal.style.display === 'block' && typeof writeObjToDrForm === 'function') {
+            var targetObj = dailyReportsCache[currentDrDayIndex - 1] || dailyReportsCache[dailyReportsCache.length - 1];
+            writeObjToDrForm(targetObj);
+            if (typeof renderDrDayTabs === 'function') renderDrDayTabs();
+          }
+        }
+      }
+    }
+
+    var miSig = (res.mooring || '') + '|' + (res.invoice || '');
+    if (miSig !== lastMiSig) {
+      lastMiSig = miSig;
+      var miModal = document.getElementById('mi-modal');
+      var isMiEditing = (miModal && miModal.style.display === 'block' && typeof miUserEdited !== 'undefined' && miUserEdited);
+      if (!isMiEditing) {
+        selectedMooring = res.mooring || '';
+        selectedInvoice = res.invoice || '';
+        if (typeof updateMiButtonStyles === 'function') updateMiButtonStyles();
+        if (typeof updateShipTabLockUI === 'function') updateShipTabLockUI();
+      }
+    }
+
+    if (Array.isArray(res.multiDayRules)) {
+      var mdSig = JSON.stringify(res.multiDayRules);
+      if (mdSig !== lastMdSig) {
+        lastMdSig = mdSig;
+        var mdModal = document.getElementById('multiday-modal');
+        var isMdEditing = (mdModal && mdModal.style.display === 'block' && typeof mdUserEdited !== 'undefined' && mdUserEdited);
+        if (!isMdEditing) {
+          multiDayRules = res.multiDayRules;
+          if (typeof applyMultiDayDividers === 'function') applyMultiDayDividers();
+        }
+      }
+    }
+
+    var finishBtn = document.getElementById('btn-finish-work');
+    if (finishBtn) {
+      if (res.workFinishedAt) {
+        finishBtn.textContent = '🏁 終了済';
+        finishBtn.style.background = '#1e8e3e';
+      } else if (finishBtn.textContent === '🏁 終了済') {
+        finishBtn.textContent = '✅ 作業終了';
+        finishBtn.style.background = '#d93025';
+      }
+    }
+  }
+
+  function runRealtimePoll() {
+    if (!currentFileId || document.hidden || rtInFlight) {
+      scheduleNextPoll();
+      return;
+    }
+    var reqFileId = currentFileId;
+    rtInFlight = true;
+
+    google.script.run.withSuccessHandler(function(res) {
+      rtInFlight = false;
+      if (res && currentFileId === reqFileId) {
+        applyRealtimeProducts(res.products);
+        applyRealtimeShipRows(res.shipRows);
+        applyRealtimeSubData(res);
+      }
+      scheduleNextPoll();
+    }).withFailureHandler(function() {
+      rtInFlight = false;
+      scheduleNextPoll();
+    }).getRealtimeSyncState();
+  }
+
+  function scheduleNextPoll() {
+    if (rtTimer) clearTimeout(rtTimer);
+    rtTimer = setTimeout(runRealtimePoll, 3000);
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden && currentFileId) {
+      if (rtTimer) clearTimeout(rtTimer);
+      rtTimer = setTimeout(runRealtimePoll, 400);
+    }
+  });
+
+  document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(scheduleNextPoll, 3000);
+  });
+})();
 </script>
 </body>
 </html>
