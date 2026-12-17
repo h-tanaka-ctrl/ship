@@ -455,10 +455,27 @@ document.addEventListener('touchend', function(e){
 function toggleInspect(b, el) {
   var codeKey = String(b || '').trim();
   if (inspectLockMap[codeKey]) return;
-  inspectLockMap[codeKey] = true;
 
   var tr = el.closest ? el.closest('tr') : null;
   var wasDone = (el.textContent.indexOf('検収済') !== -1);
+  if (wasDone) {
+    var destTxt = (tr && tr.cells.length >= 3) ? tr.cells.item(2).textContent.trim() : '';
+    var packTxt = '';
+    if (tr && tr.cells.length >= 8) {
+      var clone = tr.cells.item(7).cloneNode(true);
+      var oldBadge = clone.querySelector('.list-ship-badge');
+      if (oldBadge) oldBadge.parentNode.removeChild(oldBadge);
+      packTxt = clone.textContent.trim();
+    }
+    var targetLabel = (destTxt || packTxt)
+      ? ('「' + [destTxt, packTxt].filter(Boolean).join(' / ') + '」')
+      : ('バーコード「' + codeKey + '」');
+    if (!confirm(targetLabel + ' を「未検収」に戻しますか？')) {
+      return;
+    }
+  }
+
+  inspectLockMap[codeKey] = true;
   var nextDone = !wasDone;
 
   el.className = nextDone ? 'btn-inspected' : 'btn-uninspected';
