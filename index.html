@@ -113,18 +113,33 @@ th{background:#f1f3f4;position:sticky;top:0}
   #panel-list .fg > div:nth-child(2){display:grid!important;grid-template-columns:1.15fr 0.85fr 1.25fr 0.75fr!important;gap:3px!important}
   #panel-list .fg > div:nth-child(2) button{width:100%!important;padding:9px 1px!important;font-size:11px!important;letter-spacing:-0.5px;overflow:hidden;text-overflow:clip}
 
-  /* 本船車両一覧表示中はブラウザURLバーの出入り（アドレスバー自動非表示）を完全に防止 */
-  html.ship-fixed-view, body.ship-fixed-view {
+  /* 全タブ表示中にブラウザURLバー・ホームバーの出入りを完全に防止 */
+  html.app-fixed-view, body.app-fixed-view {
     height: 100dvh !important;
     max-height: 100dvh !important;
     overflow: hidden !important;
     overscroll-behavior: none !important;
   }
-  body.ship-fixed-view #panel-ship .tw {
+  body.app-fixed-view #panel-ship .tw,
+  body.app-fixed-view #panel-list .tw {
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch !important;
     overscroll-behavior: contain !important;
     padding-bottom: 140px !important;
+  }
+  body.app-fixed-view #panel-list .fg {
+    position: static !important;
+    top: auto !important;
+  }
+  body.app-fixed-view #panel-search {
+    padding-bottom: 0 !important;
+    overflow-y: hidden !important;
+    overscroll-behavior: contain !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+  body.app-fixed-view #panel-search.has-search-result {
+    overflow-y: auto !important;
+    padding-bottom: 80px !important;
   }
 }
 </style>
@@ -7487,30 +7502,62 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 })();
 
-// 本船車両一覧タブでURLバー・ナビゲーションバーを常時固定表示にする制御
+// 全タブ（検索・本船車両一覧・製品一覧）でURLバー・ホームバーを常時固定表示にする制御
 (function() {
-  function syncShipFixedViewport() {
-    var rShip = document.getElementById('r-ship');
+  function syncAppFixedViewport() {
     var hdr = document.getElementById('top-fixed-header');
     var shipTw = document.querySelector('#panel-ship .tw');
-    var isShipActive = (rShip && rShip.checked && window.innerWidth <= 600);
+    var listTw = document.querySelector('#panel-list .tw');
+    var listFg = document.querySelector('#panel-list .fg');
+    var searchPanel = document.getElementById('panel-search');
+    var detailCard = document.getElementById('detail-card');
+    var nfCard = document.getElementById('nf-card');
+    var isMobile = (window.innerWidth <= 600);
 
-    if (isShipActive) {
-      document.documentElement.classList.add('ship-fixed-view');
-      document.body.classList.add('ship-fixed-view');
-      if (hdr && shipTw) {
-        var availH = window.innerHeight - hdr.offsetHeight - 10;
-        if (availH > 150) {
-          shipTw.style.height = availH + 'px';
-          shipTw.style.maxHeight = availH + 'px';
+    if (isMobile) {
+      document.documentElement.classList.add('app-fixed-view');
+      document.body.classList.add('app-fixed-view');
+
+      var hdrH = hdr ? hdr.offsetHeight : 0;
+      var baseAvailH = window.innerHeight - hdrH - 10;
+
+      // 1. 本船車両一覧の高さ調整
+      if (shipTw && baseAvailH > 120) {
+        shipTw.style.height = baseAvailH + 'px';
+        shipTw.style.maxHeight = baseAvailH + 'px';
+      }
+
+      // 2. 製品一覧の高さ調整（上部の検索・フィルタ枠の高さを差し引く）
+      if (listTw && baseAvailH > 120) {
+        var fgH = (listFg && listFg.offsetHeight > 0) ? listFg.offsetHeight : 96;
+        var listAvailH = baseAvailH - fgH - 6;
+        if (listAvailH > 100) {
+          listTw.style.height = listAvailH + 'px';
+          listTw.style.maxHeight = listAvailH + 'px';
+        }
+      }
+
+      // 3. 検索画面の高さ＆スクロール可否調整（情報表示時のみ下スクロール許可）
+      if (searchPanel && baseAvailH > 120) {
+        searchPanel.style.height = baseAvailH + 'px';
+        searchPanel.style.maxHeight = baseAvailH + 'px';
+        var hasResult = (detailCard && detailCard.style.display === 'block') || (nfCard && nfCard.style.display === 'block');
+        if (hasResult) {
+          searchPanel.classList.add('has-search-result');
+        } else {
+          searchPanel.classList.remove('has-search-result');
+          if (searchPanel.scrollTop !== 0) searchPanel.scrollTop = 0;
         }
       }
     } else {
-      document.documentElement.classList.remove('ship-fixed-view');
-      document.body.classList.remove('ship-fixed-view');
-      if (shipTw) {
-        shipTw.style.height = '';
-        shipTw.style.maxHeight = '';
+      document.documentElement.classList.remove('app-fixed-view');
+      document.body.classList.remove('app-fixed-view');
+      if (shipTw) { shipTw.style.height = ''; shipTw.style.maxHeight = ''; }
+      if (listTw) { listTw.style.height = ''; listTw.style.maxHeight = ''; }
+      if (searchPanel) {
+        searchPanel.style.height = '';
+        searchPanel.style.maxHeight = '';
+        searchPanel.classList.remove('has-search-result');
       }
     }
   }
@@ -7520,7 +7567,7 @@ document.addEventListener('DOMContentLoaded', function() {
   window.jumpToFirstEmptyShipRow = function() {
     if (typeof userScrolledShip !== 'undefined' && userScrolledShip) return;
     var shipTw = document.querySelector('#panel-ship .tw');
-    if (document.body.classList.contains('ship-fixed-view') && shipTw) {
+    if (document.body.classList.contains('app-fixed-view') && shipTw) {
       var dataRows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
       for (var j = 0; j < dataRows.length; j++) {
         var tr = dataRows[j];
@@ -7552,14 +7599,14 @@ document.addEventListener('DOMContentLoaded', function() {
     var radios = document.querySelectorAll('input[name="tab"]');
     for (var i = 0; i < radios.length; i++) {
       radios[i].addEventListener('change', function() {
-        syncShipFixedViewport();
-        setTimeout(syncShipFixedViewport, 60);
+        syncAppFixedViewport();
+        setTimeout(syncAppFixedViewport, 60);
       });
     }
 
-    window.addEventListener('resize', syncShipFixedViewport);
-    setInterval(syncShipFixedViewport, 300);
-    syncShipFixedViewport();
+    window.addEventListener('resize', syncAppFixedViewport);
+    setInterval(syncAppFixedViewport, 250);
+    syncAppFixedViewport();
   });
 })();
 </script>
