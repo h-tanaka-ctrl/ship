@@ -6692,6 +6692,7 @@ var currentFileId = localStorage.getItem('ship_selected_file_id') || '';
     'saveMooringInvoice',
     'getMultiDayRules',
     'saveMultiDayRules',
+    'getCarTableData',
     'getCoilFlagsMap',
     'deleteDailyReportDay',
     'recordWorkFinish',
@@ -6977,6 +6978,10 @@ function loadAllDataForCurrentFile() {
       currentDrDayIndex = Number(list[list.length - 1].dayIndex);
     }
   }).getAllDailyReports();
+
+  google.script.run.withSuccessHandler(function(grid) {
+    cachedCarTableGrid = grid;
+  }).getCarTableData();
 }
 
 document.addEventListener('DOMContentLoaded', function() {
