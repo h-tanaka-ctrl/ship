@@ -4416,6 +4416,9 @@ window.loadShipData = function(){
   }).getShipList();
 };
 
+var isShipSaving = false;
+var lastShipLocalEditTime = 0;
+
 window.saveShipDataNow = function(){
   if(typeof shipSaveTimer !== 'undefined' && shipSaveTimer){
     clearTimeout(shipSaveTimer);
@@ -4423,6 +4426,8 @@ window.saveShipDataNow = function(){
   }
   var dataRows = getShipDataRows();
   if(dataRows.length === 0) return;
+  isShipSaving = true;
+  lastShipLocalEditTime = Date.now();
   if(typeof setSyncStatus === 'function') setSyncStatus('💾 保存中...', '#fff3cd', '#856404');
   var payload = new Array();
   for(var i = 0; i < dataRows.length; i++){
@@ -4437,8 +4442,11 @@ window.saveShipDataNow = function(){
   }
   cachedShipRows = payload;
   google.script.run.withSuccessHandler(function(){
+    isShipSaving = false;
+    lastShipLocalEditTime = Date.now();
     if(typeof setSyncStatus === 'function') setSyncStatus('✅ 同期済', '#e6f4ea', '#1e8e3e');
   }).withFailureHandler(function(){
+    isShipSaving = false;
     if(typeof setSyncStatus === 'function') setSyncStatus('⚠️ 保存失敗', '#fce8e6', '#d93025');
   }).saveShipList(payload);
 };
@@ -7118,6 +7126,8 @@ document.addEventListener('DOMContentLoaded', function() {
   function applyRealtimeShipRows(shipRows) {
     if (!Array.isArray(shipRows)) return;
     if (typeof shipSaveTimer !== 'undefined' && shipSaveTimer) return;
+    if (typeof isShipSaving !== 'undefined' && isShipSaving) return;
+    if (typeof lastShipLocalEditTime !== 'undefined' && (Date.now() - lastShipLocalEditTime < 4500)) return;
     var pad = document.getElementById('custom-numpad');
     var spm = document.getElementById('sp-modal');
     if ((pad && pad.style.display === 'block') || (spm && spm.style.display === 'block')) return;
@@ -7142,11 +7152,11 @@ document.addEventListener('DOMContentLoaded', function() {
         var inpCnt = c.item(4).querySelector('input');
         var inpPit = c.item(5).querySelector('input');
 
-        if (document.activeElement !== inpCar) inpCar.value = d.carNo || '';
-        if (document.activeElement !== inpWt) inpWt.value = d.weight || '';
-        if (document.activeElement !== inpPr) inpPr.value = d.products || '';
-        if (document.activeElement !== inpCnt) inpCnt.value = d.count || '';
-        if (document.activeElement !== inpPit) inpPit.value = d.pit || '';
+        if (document.activeElement !== inpCar && inpCar.value !== (d.carNo || '')) inpCar.value = d.carNo || '';
+        if (document.activeElement !== inpWt && inpWt.value !== (d.weight || '')) inpWt.value = d.weight || '';
+        if (document.activeElement !== inpPr && inpPr.value !== (d.products || '')) inpPr.value = d.products || '';
+        if (document.activeElement !== inpCnt && inpCnt.value !== (d.count || '')) inpCnt.value = d.count || '';
+        if (document.activeElement !== inpPit && inpPit.value !== (d.pit || '')) inpPit.value = d.pit || '';
       }
       if (typeof formatShipUnits === 'function') formatShipUnits();
       if (typeof checkShipRowsColor === 'function') checkShipRowsColor();
