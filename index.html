@@ -6730,7 +6730,7 @@ function confirmFinishWork(){
 </script>
 <script>
 var GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxDWNxJrQ4boLZLA5NQ4VkF7fnUHd1pu8Ykn0IZCFFmu7iGsptEvWRRgfK3oAz5i1pm/exec';
-var currentFileId = localStorage.getItem('ship_selected_file_id') || '';
+var currentFileId = '';
 
 (function() {
   var fileBoundMethods = [
@@ -6933,6 +6933,7 @@ function reloadShipFileList() {
     } else {
       updateSelectedShipTitle('');
       toggleShipSelectorBar(true);
+      if (typeof syncShipSelectionLock === 'function') syncShipSelectionLock();
     }
   }).withFailureHandler(function(err) {
     sel.disabled = false;
@@ -6943,6 +6944,7 @@ function reloadShipFileList() {
 function onSelectShipFile(fileId) {
   var sel = document.getElementById('ship-file-selector');
   currentFileId = fileId || '';
+  if (typeof syncShipSelectionLock === 'function') syncShipSelectionLock();
   if (currentFileId) {
     localStorage.setItem('ship_selected_file_id', currentFileId);
     var selectedName = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex].textContent : '';
@@ -7607,6 +7609,101 @@ document.addEventListener('DOMContentLoaded', function() {
     window.addEventListener('resize', syncAppFixedViewport);
     setInterval(syncAppFixedViewport, 250);
     syncAppFixedViewport();
+  });
+})();
+
+// 対象船（currentFileId）が未選択の間は、対象船選択バー以外のすべてのボタン・入力・タブ操作を禁止
+window.syncShipSelectionLock = function() {
+  var hasShip = !!currentFileId;
+  var selectorBar = document.getElementById('ship-selector-bar');
+  var toggleBtn = document.getElementById('btn-toggle-ship-bar');
+  var h1El = document.querySelector('#top-fixed-header h1');
+  var tabsEl = document.querySelector('#top-fixed-header .tabs');
+  var panels = document.querySelectorAll('.panel');
+
+  if (!hasShip && selectorBar && selectorBar.style.display === 'none') {
+    selectorBar.style.display = 'flex';
+  }
+
+  // ヘッダー内のボタン（対象船の「選択/閉じる」ボタン以外）をロック
+  if (h1El) {
+    var hBtns = h1El.querySelectorAll('button');
+    for (var i = 0; i < hBtns.length; i++) {
+      var b = hBtns[i];
+      if (b === toggleBtn) continue;
+      if (!hasShip) {
+        b.disabled = true;
+        b.style.opacity = '0.45';
+        b.style.cursor = 'not-allowed';
+      } else {
+        if (b.id !== 'btn-undo-action' && b.id !== 'btn-redo-action') {
+          b.disabled = false;
+          b.style.opacity = '';
+          b.style.cursor = 'pointer';
+        } else {
+          b.style.opacity = '';
+        }
+      }
+    }
+  }
+
+  // タブバーの見た目ロック
+  if (tabsEl) {
+    tabsEl.style.opacity = hasShip ? '' : '0.45';
+    tabsEl.style.cursor = hasShip ? '' : 'not-allowed';
+  }
+
+  // 各パネル内の入力欄・ボタンのロック
+  for (var p = 0; p < panels.length; p++) {
+    panels[p].style.opacity = hasShip ? '' : '0.45';
+    var ctrls = panels[p].querySelectorAll('input, button, select, textarea');
+    for (var c = 0; c < ctrls.length; c++) {
+      if (!hasShip) {
+        ctrls[c].disabled = true;
+      } else {
+        // 車両一覧のシーケンシャルロック対象（車番・ロック中）以外は有効化
+        if (ctrls[c].placeholder !== 'ロック中') {
+          ctrls[c].disabled = false;
+        }
+      }
+    }
+  }
+};
+
+(function() {
+  function isAllowedWithoutShip(target) {
+    if (!target) return false;
+    if (target.closest && target.closest('#ship-selector-bar')) return true;
+    if (target.id === 'btn-toggle-ship-bar' || (target.closest && target.closest('#btn-toggle-ship-bar'))) return true;
+    return false;
+  }
+
+  function blockIfNoShip(e) {
+    if (currentFileId) return;
+    if (isAllowedWithoutShip(e.target)) return;
+
+    // 画面内のボタン・タブ・入力欄・行などへの操作をすべて遮断
+    var interactive = e.target.closest ? e.target.closest('button, label, input, select, textarea, .tab-label, #panel-search, #panel-ship, #panel-list, #top-fixed-header h1, #status') : e.target;
+    if (interactive) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.type === 'click') {
+        var bar = document.getElementById('ship-selector-bar');
+        if (bar) bar.style.display = 'flex';
+        alert('⚠️ 先に一番上の「🚢 対象船」から日付・船名を選択してください。');
+      }
+    }
+  }
+
+  document.addEventListener('touchstart', blockIfNoShip, { passive: false, capture: true });
+  document.addEventListener('touchend', blockIfNoShip, { passive: false, capture: true });
+  document.addEventListener('mousedown', blockIfNoShip, true);
+  document.addEventListener('click', blockIfNoShip, true);
+  document.addEventListener('focusin', blockIfNoShip, true);
+
+  document.addEventListener('DOMContentLoaded', function() {
+    window.syncShipSelectionLock();
+    setInterval(window.syncShipSelectionLock, 300);
   });
 })();
 </script>
