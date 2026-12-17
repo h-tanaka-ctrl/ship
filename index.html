@@ -206,8 +206,8 @@ th{background:#f1f3f4;position:sticky;top:0}
   </div>
 
 
-   <div id="sp-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;background:rgba(0,0,0,.65);z-index:9999;padding:6px;box-sizing:border-box" onclick="if(event.target===this)this.style.display='none';">
-    <div id="sp-modal-card" style="background:#fff;max-width:600px;margin:0 auto;padding:10px;border-radius:10px;height:90vh;max-height:90vh;display:flex;flex-direction:column;box-sizing:border-box;box-shadow:0 4px 20px rgba(0,0,0,.35)">
+   <div id="sp-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;background:rgba(0,0,0,.65);z-index:9999;padding:6px;box-sizing:border-box;overscroll-behavior:none;touch-action:none" onclick="if(event.target===this)this.style.display='none';">
+    <div id="sp-modal-card" style="background:#fff;max-width:600px;margin:0 auto;padding:10px;border-radius:10px;height:90vh;max-height:90vh;display:flex;flex-direction:column;box-sizing:border-box;box-shadow:0 4px 20px rgba(0,0,0,.35);overscroll-behavior:contain;touch-action:pan-y">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <strong style="color:#1a73e8">📦 製品を選択（タップで追加）</strong>
                   <button type="button" class="btn-c" style="margin:0;padding:12px 32px;font-size:14px;white-space:nowrap" onclick="document.getElementById('sp-modal').style.display='none';">完了</button>
@@ -215,7 +215,7 @@ th{background:#f1f3f4;position:sticky;top:0}
       </div>
            <input type="text" id="sp-q" placeholder="バーコード・向け先・重量で絞り込み" onkeydown="if(event.key==='Enter'){event.preventDefault();return false;}">
 
-      <div id="sp-list" style="overflow-y:auto;flex:1;margin-top:8px;border-top:1px solid #eee"></div>
+      <div id="sp-list" style="overflow-y:auto;flex:1;margin-top:8px;border-top:1px solid #eee;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y"></div>
     </div>
   </div>
 
@@ -7401,6 +7401,58 @@ document.addEventListener('DOMContentLoaded', function() {
 
   document.addEventListener('DOMContentLoaded', function() {
     setTimeout(scheduleNextPoll, 3000);
+  });
+})();
+
+// 製品選択モーダル表示中の背後画面スクロール・スワイプ連動を完全に遮断
+(function() {
+  var savedScrollY = 0;
+  var isBodyLocked = false;
+
+  function lockBackScroll() {
+    if (isBodyLocked) return;
+    isBodyLocked = true;
+    savedScrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+    document.body.style.position = 'fixed';
+    document.body.style.top = (-savedScrollY) + 'px';
+    document.body.style.left = '0';
+    document.body.style.right = '0';
+    document.body.style.width = '100%';
+    document.body.style.overflow = 'hidden';
+  }
+
+  function unlockBackScroll() {
+    if (!isBodyLocked) return;
+    isBodyLocked = false;
+    document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.left = '';
+    document.body.style.right = '';
+    document.body.style.width = '';
+    document.body.style.overflow = '';
+    window.scrollTo(0, savedScrollY);
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    var spModal = document.getElementById('sp-modal');
+    if (!spModal) return;
+
+    var obs = new MutationObserver(function() {
+      if (spModal.style.display === 'block') {
+        lockBackScroll();
+      } else {
+        unlockBackScroll();
+      }
+    });
+    obs.observe(spModal, { attributes: true, attributeFilter: ['style'] });
+
+    // リスト（#sp-list）以外のモーダル余白やヘッダー部分での指スワイプによる背景移動を防止
+    spModal.addEventListener('touchmove', function(e) {
+      var inList = e.target && e.target.closest ? e.target.closest('#sp-list') : null;
+      if (!inList) {
+        e.preventDefault();
+      }
+    }, { passive: false });
   });
 })();
 </script>
