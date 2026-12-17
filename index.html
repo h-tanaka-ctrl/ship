@@ -112,6 +112,20 @@ th{background:#f1f3f4;position:sticky;top:0}
   .tab-label{padding:10px 2px!important;font-size:12px!important;white-space:nowrap!important;letter-spacing:-0.5px}
   #panel-list .fg > div:nth-child(2){display:grid!important;grid-template-columns:1.15fr 0.85fr 1.25fr 0.75fr!important;gap:3px!important}
   #panel-list .fg > div:nth-child(2) button{width:100%!important;padding:9px 1px!important;font-size:11px!important;letter-spacing:-0.5px;overflow:hidden;text-overflow:clip}
+
+  /* 本船車両一覧表示中はブラウザURLバーの出入り（アドレスバー自動非表示）を完全に防止 */
+  html.ship-fixed-view, body.ship-fixed-view {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+  }
+  body.ship-fixed-view #panel-ship .tw {
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    overscroll-behavior: contain !important;
+    padding-bottom: 140px !important;
+  }
 }
 </style>
 
@@ -7470,6 +7484,82 @@ document.addEventListener('DOMContentLoaded', function() {
         e.preventDefault();
       }
     }, { passive: false });
+  });
+})();
+
+// 本船車両一覧タブでURLバー・ナビゲーションバーを常時固定表示にする制御
+(function() {
+  function syncShipFixedViewport() {
+    var rShip = document.getElementById('r-ship');
+    var hdr = document.getElementById('top-fixed-header');
+    var shipTw = document.querySelector('#panel-ship .tw');
+    var isShipActive = (rShip && rShip.checked && window.innerWidth <= 600);
+
+    if (isShipActive) {
+      document.documentElement.classList.add('ship-fixed-view');
+      document.body.classList.add('ship-fixed-view');
+      if (hdr && shipTw) {
+        var availH = window.innerHeight - hdr.offsetHeight - 10;
+        if (availH > 150) {
+          shipTw.style.height = availH + 'px';
+          shipTw.style.maxHeight = availH + 'px';
+        }
+      }
+    } else {
+      document.documentElement.classList.remove('ship-fixed-view');
+      document.body.classList.remove('ship-fixed-view');
+      if (shipTw) {
+        shipTw.style.height = '';
+        shipTw.style.maxHeight = '';
+      }
+    }
+  }
+
+  // 未入力行への自動スクロールも内部スクロール（#panel-ship .tw）に対応させる
+  var origJump = window.jumpToFirstEmptyShipRow;
+  window.jumpToFirstEmptyShipRow = function() {
+    if (typeof userScrolledShip !== 'undefined' && userScrolledShip) return;
+    var shipTw = document.querySelector('#panel-ship .tw');
+    if (document.body.classList.contains('ship-fixed-view') && shipTw) {
+      var dataRows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
+      for (var j = 0; j < dataRows.length; j++) {
+        var tr = dataRows[j];
+        var inps = tr.querySelectorAll('input[type="text"]');
+        var isFilled = (inps.length === 5);
+        for (var k = 0; k < inps.length; k++) {
+          if (inps.item(k).value.trim() === '') { isFilled = false; break; }
+        }
+        if (!isFilled) {
+          shipTw.scrollTop = Math.max(0, tr.offsetTop - 6);
+          break;
+        }
+      }
+      return;
+    }
+    if (typeof origJump === 'function') {
+      origJump.apply(this, arguments);
+    }
+  };
+
+  document.addEventListener('DOMContentLoaded', function() {
+    var shipTw = document.querySelector('#panel-ship .tw');
+    if (shipTw) {
+      shipTw.addEventListener('touchmove', function() {
+        if (typeof userScrolledShip !== 'undefined') userScrolledShip = true;
+      }, { passive: true });
+    }
+
+    var radios = document.querySelectorAll('input[name="tab"]');
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', function() {
+        syncShipFixedViewport();
+        setTimeout(syncShipFixedViewport, 60);
+      });
+    }
+
+    window.addEventListener('resize', syncShipFixedViewport);
+    setInterval(syncShipFixedViewport, 300);
+    syncShipFixedViewport();
   });
 })();
 </script>
