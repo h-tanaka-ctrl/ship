@@ -1714,15 +1714,10 @@ function calcCompute(){
   calcCur = String(Math.round(res * 100000) / 100000);
 }
 
-// 左端の「No.（回数）」の下に、〇△□☆選択ポップアップ＆車番連動自動ループ機能を配置
+// 左端の「No.（回数）」の下に、〇△□☆選択ポップアップ＆B列スプレッドシート保存機能を配置
 (function(){
   var cycleMarks = ['〇', '△', '□', '☆'];
   var activePopupRowNo = null;
-
-  function getRowMarkStorageKey(rowNo){
-    var fId = (typeof currentFileId !== 'undefined' && currentFileId) ? currentFileId : 'default';
-    return 'ship_row_mark_' + fId + '_' + rowNo;
-  }
 
   function applyMarkStyle(btn, val){
     if(!btn) return;
@@ -1737,6 +1732,23 @@ function calcCompute(){
       btn.style.border = '1.5px solid #90a4ae';
     }
   }
+
+  window.getShipRowMarkValue = function(tr){
+    if(!tr) return '';
+    if(tr.dataset && typeof tr.dataset.rowMark === 'string'){
+      return tr.dataset.rowMark.trim();
+    }
+    var btn = tr.querySelector('.row-mark-box');
+    return btn ? btn.textContent.trim() : '';
+  };
+
+  window.setShipRowMarkValue = function(tr, val){
+    if(!tr) return;
+    var clean = String(val || '').trim();
+    tr.dataset.rowMark = clean;
+    var btn = tr.querySelector('.row-mark-box');
+    if(btn) applyMarkStyle(btn, clean);
+  };
 
   function closeMarkPickerPopup(){
     var old = document.getElementById('row-mark-picker-popup');
@@ -1767,20 +1779,19 @@ function calcCompute(){
     return list;
   }
 
-  // 指定行から下に向かって、車番が入っている行に〇△□☆を順番通りに自動割り当て
+  // 指定行から下に向かって、車番が入っている行に〇△□☆を順番通りに自動割り当て＆シート保存
   function propagateMarksFrom(startIndex, selectedMark){
     var items = getOrderedShipRowsInfo();
     if(startIndex < 0 || startIndex >= items.length) return;
 
     var startItem = items[startIndex];
-    localStorage.setItem(getRowMarkStorageKey(startItem.noStr), selectedMark);
-    applyMarkStyle(startItem.btn, selectedMark);
+    window.setShipRowMarkValue(startItem.tr, selectedMark);
 
     if(!selectedMark){
       for(var k = startIndex + 1; k < items.length; k++){
-        localStorage.setItem(getRowMarkStorageKey(items[k].noStr), '');
-        applyMarkStyle(items[k].btn, '');
+        window.setShipRowMarkValue(items[k].tr, '');
       }
+      if(typeof scheduleShipSave === 'function') scheduleShipSave();
       return;
     }
 
@@ -1792,14 +1803,13 @@ function calcCompute(){
       var it = items[j];
       if(it.hasCar){
         var nextMark = cycleMarks[(baseIdx + step) % cycleMarks.length];
-        localStorage.setItem(getRowMarkStorageKey(it.noStr), nextMark);
-        applyMarkStyle(it.btn, nextMark);
+        window.setShipRowMarkValue(it.tr, nextMark);
         step++;
       } else {
-        localStorage.setItem(getRowMarkStorageKey(it.noStr), '');
-        applyMarkStyle(it.btn, '');
+        window.setShipRowMarkValue(it.tr, '');
       }
     }
+    if(typeof scheduleShipSave === 'function') scheduleShipSave();
   }
 
   var prevCarStateMap = {};
@@ -1807,26 +1817,25 @@ function calcCompute(){
   // 車番が新しく入力された行・空欄に戻された行を検知して自動更新（未入力行の仮打ちは保持）
   function syncAutoMarksWithCarNumbers(){
     var items = getOrderedShipRowsInfo();
+    var changed = false;
     for(var i = 0; i < items.length; i++){
       var it = items[i];
-      var saved = localStorage.getItem(getRowMarkStorageKey(it.noStr)) || '';
+      var saved = window.getShipRowMarkValue(it.tr);
       var wasCarFilled = !!prevCarStateMap[it.noStr];
 
       if(!it.hasCar){
-        // 以前車番が入っていた行がリセット等で空欄に戻された場合のみ記号も消去（仮打ちは消さない）
         if(wasCarFilled && saved !== ''){
-          localStorage.setItem(getRowMarkStorageKey(it.noStr), '');
-          applyMarkStyle(it.btn, '');
+          window.setShipRowMarkValue(it.tr, '');
+          changed = true;
         }
         prevCarStateMap[it.noStr] = false;
         continue;
       }
 
-      // 車番が「空欄 → 入力済」に変わった瞬間、まだ仮打ちがなければ1つ上の記号の次を自動セット
       if(!wasCarFilled && saved === '' && i > 0){
         var prevMark = '';
         for(var p = i - 1; p >= 0; p--){
-          var cand = localStorage.getItem(getRowMarkStorageKey(items[p].noStr)) || '';
+          var cand = window.getShipRowMarkValue(items[p].tr);
           if(cand !== '' || items[p].hasCar){
             prevMark = cand;
             break;
@@ -1835,11 +1844,14 @@ function calcCompute(){
         var pIdx = cycleMarks.indexOf(prevMark);
         if(pIdx !== -1){
           var autoMark = cycleMarks[(pIdx + 1) % cycleMarks.length];
-          localStorage.setItem(getRowMarkStorageKey(it.noStr), autoMark);
-          applyMarkStyle(it.btn, autoMark);
+          window.setShipRowMarkValue(it.tr, autoMark);
+          changed = true;
         }
       }
       prevCarStateMap[it.noStr] = true;
+    }
+    if(changed && typeof scheduleShipSave === 'function'){
+      scheduleShipSave();
     }
   }
 
@@ -1909,8 +1921,14 @@ function calcCompute(){
         };
       })(i, btn);
 
-      var saved = localStorage.getItem(getRowMarkStorageKey(it.noStr)) || '';
-      applyMarkStyle(btn, saved);
+      var curVal = '';
+      if(it.tr.dataset && typeof it.tr.dataset.rowMark === 'string'){
+        curVal = it.tr.dataset.rowMark;
+      } else if(Array.isArray(cachedShipRows) && cachedShipRows[i]){
+        curVal = String(cachedShipRows[i].mark || '').trim();
+        it.tr.dataset.rowMark = curVal;
+      }
+      applyMarkStyle(btn, curVal);
     }
     syncAutoMarksWithCarNumbers();
   }
@@ -4646,8 +4664,10 @@ window.loadShipData = function(){
   google.script.run.withSuccessHandler(function(data){
     for(var i = 0; i < dataRows.length; i++){
       var d = (data && i < data.length) ? data.slice(i, i + 1).pop() : null;
-      if(!d) d = {carNo:'', count:'', pit:'', weight:'', products:''};
-      var c = dataRows.slice(i, i + 1).pop().cells;
+      if(!d) d = {mark:'', carNo:'', count:'', pit:'', weight:'', products:''};
+      var tr = dataRows.slice(i, i + 1).pop();
+      var c = tr.cells;
+      if(typeof setShipRowMarkValue === 'function') setShipRowMarkValue(tr, d.mark || '');
       c.item(1).querySelector('input').value = d.carNo || '';
       c.item(2).querySelector('input').value = d.weight || '';
       c.item(3).querySelector('input').value = d.products || '';
@@ -4680,8 +4700,11 @@ window.saveShipDataNow = function(){
   if(typeof setSyncStatus === 'function') setSyncStatus('💾 保存中...', '#fff3cd', '#856404');
   var payload = new Array();
   for(var i = 0; i < dataRows.length; i++){
-    var c = dataRows.slice(i, i + 1).pop().cells;
+    var tr = dataRows.slice(i, i + 1).pop();
+    var c = tr.cells;
+    var mVal = (typeof getShipRowMarkValue === 'function') ? getShipRowMarkValue(tr) : '';
     payload.push({
+      mark: mVal,
       carNo: c.item(1).querySelector('input').value.trim(),
       weight: c.item(2).querySelector('input').value.trim(),
       products: c.item(3).querySelector('input').value.trim(),
@@ -5796,7 +5819,9 @@ function snapShip(){
   if(rows.length > 0){
     for(var i = 0; i < rows.length; i++){
       var c = rows[i].cells;
+      var mVal = (typeof getShipRowMarkValue === 'function') ? getShipRowMarkValue(rows[i]) : '';
       list.push({
+        mark: mVal,
         carNo: c.item(1).querySelector('input').value.trim(),
         weight: c.item(2).querySelector('input').value.trim(),
         products: c.item(3).querySelector('input').value.trim(),
@@ -5808,6 +5833,7 @@ function snapShip(){
     for(var j = 0; j < cachedShipRows.length; j++){
       var r = cachedShipRows[j] || {};
       list.push({
+        mark: String(r.mark || '').trim(),
         carNo: String(r.carNo || '').trim(),
         weight: String(r.weight || '').trim(),
         products: String(r.products || '').trim(),
@@ -5867,8 +5893,9 @@ function recordAction(rec){
 function applyShipSnapshot(st){
   var rows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
   for(var i = 0; i < rows.length; i++){
-    var d = (i < st.length) ? st[i] : { carNo: '', weight: '', products: '', count: '', pit: '' };
+    var d = (i < st.length) ? st[i] : { mark: '', carNo: '', weight: '', products: '', count: '', pit: '' };
     var c = rows[i].cells;
+    if(typeof setShipRowMarkValue === 'function') setShipRowMarkValue(rows[i], d.mark || '');
     c.item(1).querySelector('input').value = d.carNo || '';
     c.item(2).querySelector('input').value = d.weight || '';
     c.item(3).querySelector('input').value = d.products || '';
@@ -7535,8 +7562,9 @@ document.addEventListener('DOMContentLoaded', function() {
     var dataRows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
     if (dataRows.length > 0) {
       for (var i = 0; i < dataRows.length; i++) {
-        var d = (i < shipRows.length) ? shipRows[i] : { carNo: '', count: '', pit: '', weight: '', products: '' };
+        var d = (i < shipRows.length) ? shipRows[i] : { mark: '', carNo: '', count: '', pit: '', weight: '', products: '' };
         var c = dataRows[i].cells;
+        if (typeof setShipRowMarkValue === 'function') setShipRowMarkValue(dataRows[i], d.mark || '');
         var inpCar = c.item(1).querySelector('input');
         var inpWt = c.item(2).querySelector('input');
         var inpPr = c.item(3).querySelector('input');
