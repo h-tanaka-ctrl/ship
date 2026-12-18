@@ -99,13 +99,14 @@ th{background:#f1f3f4;position:sticky;top:0}
   #remain-info{font-size:11px!important;padding:4px 6px!important}
   #status{gap:3px!important;padding:2px 0!important}
   #status-text{display:inline-block!important;text-align:right!important;padding-right:1px;font-size:11px!important}
-  #panel-ship tr{padding:5px 2px 5px 36px!important;row-gap:1px!important;column-gap:4px!important}
-  #panel-ship td:nth-child(1){width:30px!important;top:5px!important;bottom:5px!important}
-  #panel-ship td:nth-child(2){width:68px!important}
-  #panel-ship td:nth-child(3){width:64px!important}
-  #panel-ship td:nth-child(4){flex:0 1 calc((100% - 140px) * 0.75)!important;min-width:82px!important;max-width:calc((100% - 140px) * 0.75)!important}
-  #panel-ship td:nth-child(5){width:56px!important;margin-left:72px!important}
-  #panel-ship td:nth-child(6){flex:0 1 calc((100% - 180px) * 0.75)!important;min-width:48px!important;max-width:calc((100% - 180px) * 0.75)!important}
+  #panel-ship tr{padding:5px 2px 5px 40px!important;row-gap:1px!important;column-gap:4px!important}
+  #panel-ship td:nth-child(1){width:36px!important;top:5px!important;bottom:5px!important;font-size:17px!important;line-height:1.1!important}
+  #panel-ship td:nth-child(2){width:72px!important}
+  #panel-ship td:nth-child(3){width:70px!important}
+  #panel-ship td:nth-child(4){flex:1 1 110px!important;min-width:110px!important;max-width:none!important}
+  #panel-ship td:nth-child(5){width:62px!important;margin-left:76px!important}
+  #panel-ship td:nth-child(6){flex:1 1 70px!important;min-width:64px!important;max-width:none!important}
+  #panel-ship td:nth-child(7){margin-left:auto!important}
 
   .tabs{gap:4px!important}
   .tab-label{padding:10px 2px!important;font-size:12px!important;white-space:nowrap!important;letter-spacing:-0.5px}
@@ -1754,7 +1755,7 @@ function calcCompute(){
         btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'row-mark-box';
-        btn.style.cssText = 'width:100%;aspect-ratio:1/1;min-height:26px;display:flex;align-items:center;justify-content:center;padding:0!important;font-size:17px!important;font-weight:bold;border-radius:4px;cursor:pointer;line-height:1;box-sizing:border-box;touch-action:manipulation;margin-top:auto';
+        btn.style.cssText = 'width:100%;aspect-ratio:1/1;min-height:26px;display:flex;align-items:center;justify-content:center;padding:0!important;font-size:21px!important;font-weight:bold;border-radius:4px;cursor:pointer;line-height:1;box-sizing:border-box;touch-action:manipulation;margin-top:auto';
         (function(rNo, bEl){
           bEl.onclick = function(e){
             e.preventDefault();
