@@ -1714,9 +1714,10 @@ function calcCompute(){
   calcCur = String(Math.round(res * 100000) / 100000);
 }
 
-// 左端の「No.（回数）」の下に、〇△□☆を切り替えられる四角枠を配置する
+// 左端の「No.（回数）」の下に、〇△□☆選択ポップアップ＆車番連動自動ループ機能を配置
 (function(){
-  var markOptions = ['', '〇', '△', '□', '☆'];
+  var cycleMarks = ['〇', '△', '□', '☆'];
+  var activePopupRowNo = null;
 
   function getRowMarkStorageKey(rowNo){
     var fId = (typeof currentFileId !== 'undefined' && currentFileId) ? currentFileId : 'default';
@@ -1724,6 +1725,7 @@ function calcCompute(){
   }
 
   function applyMarkStyle(btn, val){
+    if(!btn) return;
     btn.textContent = val;
     if(val){
       btn.style.background = '#fff8e1';
@@ -1736,43 +1738,181 @@ function calcCompute(){
     }
   }
 
-  function renderAllRowMarkBoxes(){
+  function closeMarkPickerPopup(){
+    var old = document.getElementById('row-mark-picker-popup');
+    if(old && old.parentNode) old.parentNode.removeChild(old);
+    activePopupRowNo = null;
+  }
+
+  function getOrderedShipRowsInfo(){
     var tb = document.getElementById('ship-list');
-    if(!tb) return;
+    var list = [];
+    if(!tb) return list;
     var rows = tb.rows;
     for(var i = 0; i < rows.length; i++){
       var tr = rows.item(i);
       if(tr.classList.contains('md-divider-row') || tr.cells.length < 6) continue;
       var td0 = tr.cells.item(0);
-      if(!td0) continue;
+      var carInp = tr.cells.item(1).querySelector('input');
+      var noStr = td0.firstChild ? td0.firstChild.textContent.trim() : String(list.length + 1);
+      var hasCar = !!(carInp && carInp.value.trim() !== '');
+      list.push({
+        tr: tr,
+        td0: td0,
+        noStr: noStr,
+        hasCar: hasCar,
+        btn: td0.querySelector('.row-mark-box')
+      });
+    }
+    return list;
+  }
 
-      var oldCalc = td0.querySelector('.row-calc-btn');
+  // 指定行から下に向かって、車番が入っている行に〇△□☆を順番通りに自動割り当て
+  function propagateMarksFrom(startIndex, selectedMark){
+    var items = getOrderedShipRowsInfo();
+    if(startIndex < 0 || startIndex >= items.length) return;
+
+    var startItem = items[startIndex];
+    localStorage.setItem(getRowMarkStorageKey(startItem.noStr), selectedMark);
+    applyMarkStyle(startItem.btn, selectedMark);
+
+    if(!selectedMark){
+      for(var k = startIndex + 1; k < items.length; k++){
+        localStorage.setItem(getRowMarkStorageKey(items[k].noStr), '');
+        applyMarkStyle(items[k].btn, '');
+      }
+      return;
+    }
+
+    var baseIdx = cycleMarks.indexOf(selectedMark);
+    if(baseIdx === -1) return;
+
+    var step = 1;
+    for(var j = startIndex + 1; j < items.length; j++){
+      var it = items[j];
+      if(it.hasCar){
+        var nextMark = cycleMarks[(baseIdx + step) % cycleMarks.length];
+        localStorage.setItem(getRowMarkStorageKey(it.noStr), nextMark);
+        applyMarkStyle(it.btn, nextMark);
+        step++;
+      } else {
+        localStorage.setItem(getRowMarkStorageKey(it.noStr), '');
+        applyMarkStyle(it.btn, '');
+      }
+    }
+  }
+
+  // 車番が新しく入力された行・空欄に戻された行を検知して自動更新
+  function syncAutoMarksWithCarNumbers(){
+    var items = getOrderedShipRowsInfo();
+    for(var i = 0; i < items.length; i++){
+      var it = items[i];
+      var saved = localStorage.getItem(getRowMarkStorageKey(it.noStr)) || '';
+
+      if(!it.hasCar){
+        if(saved !== ''){
+          localStorage.setItem(getRowMarkStorageKey(it.noStr), '');
+          applyMarkStyle(it.btn, '');
+        }
+        continue;
+      }
+
+      if(saved === '' && i > 0){
+        var prevMark = '';
+        for(var p = i - 1; p >= 0; p--){
+          if(items[p].hasCar){
+            prevMark = localStorage.getItem(getRowMarkStorageKey(items[p].noStr)) || '';
+            break;
+          }
+        }
+        var pIdx = cycleMarks.indexOf(prevMark);
+        if(pIdx !== -1){
+          var autoMark = cycleMarks[(pIdx + 1) % cycleMarks.length];
+          localStorage.setItem(getRowMarkStorageKey(it.noStr), autoMark);
+          applyMarkStyle(it.btn, autoMark);
+        }
+      }
+    }
+  }
+
+  function openMarkPickerPopup(rowIndex, anchorBtn){
+    var items = getOrderedShipRowsInfo();
+    if(rowIndex < 0 || rowIndex >= items.length) return;
+    var targetItem = items[rowIndex];
+
+    if(activePopupRowNo === targetItem.noStr){
+      closeMarkPickerPopup();
+      return;
+    }
+    closeMarkPickerPopup();
+    activePopupRowNo = targetItem.noStr;
+
+    var rect = anchorBtn.getBoundingClientRect();
+    var pop = document.createElement('div');
+    pop.id = 'row-mark-picker-popup';
+    pop.style.cssText = 'position:fixed;left:' + Math.round(rect.right + 6) + 'px;top:' + Math.round(rect.top - 4) + 'px;z-index:10050;display:flex;align-items:center;gap:6px;background:#fff;padding:6px 8px;border:2px solid #1a73e8;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,0.28);user-select:none';
+
+    var choices = ['〇', '△', '□', '☆', ''];
+    for(var c = 0; c < choices.length; c++){
+      var val = choices[c];
+      var optBtn = document.createElement('button');
+      optBtn.type = 'button';
+      optBtn.textContent = val ? val : '消去';
+      if(val){
+        optBtn.style.cssText = 'width:40px;height:40px;padding:0;font-size:22px;font-weight:bold;color:#d93025;background:#fff8e1;border:1.5px solid #f29900;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:manipulation';
+      } else {
+        optBtn.style.cssText = 'height:40px;padding:0 8px;font-size:12px;font-weight:bold;color:#555;background:#f1f3f4;border:1px solid #ccc;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;white-space:nowrap;touch-action:manipulation';
+      }
+      (function(chosenVal, rIdx){
+        optBtn.onclick = function(e){
+          e.preventDefault();
+          e.stopPropagation();
+          propagateMarksFrom(rIdx, chosenVal);
+          closeMarkPickerPopup();
+        };
+      })(val, rowIndex);
+      pop.appendChild(optBtn);
+    }
+
+    document.body.appendChild(pop);
+  }
+
+  function renderAllRowMarkBoxes(){
+    var items = getOrderedShipRowsInfo();
+    for(var i = 0; i < items.length; i++){
+      var it = items[i];
+      var oldCalc = it.td0.querySelector('.row-calc-btn');
       if(oldCalc) oldCalc.parentNode.removeChild(oldCalc);
 
-      var noStr = td0.firstChild ? td0.firstChild.textContent.trim() : String(i + 1);
-      var btn = td0.querySelector('.row-mark-box');
+      var btn = it.btn;
       if(!btn){
         btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'row-mark-box';
         btn.style.cssText = 'width:100%;aspect-ratio:1/1;min-height:26px;display:flex;align-items:center;justify-content:center;padding:0!important;font-size:21px!important;font-weight:bold;border-radius:4px;cursor:pointer;line-height:1;box-sizing:border-box;touch-action:manipulation;margin-top:auto';
-        (function(rNo, bEl){
-          bEl.onclick = function(e){
-            e.preventDefault();
-            e.stopPropagation();
-            var cur = bEl.textContent.trim();
-            var idx = markOptions.indexOf(cur);
-            var next = markOptions[(idx + 1) % markOptions.length];
-            applyMarkStyle(bEl, next);
-            localStorage.setItem(getRowMarkStorageKey(rNo), next);
-          };
-        })(noStr, btn);
-        td0.appendChild(btn);
+        it.td0.appendChild(btn);
       }
-      var saved = localStorage.getItem(getRowMarkStorageKey(noStr)) || '';
+
+      (function(idx, bEl){
+        bEl.onclick = function(e){
+          e.preventDefault();
+          e.stopPropagation();
+          openMarkPickerPopup(idx, bEl);
+        };
+      })(i, btn);
+
+      var saved = localStorage.getItem(getRowMarkStorageKey(it.noStr)) || '';
       applyMarkStyle(btn, saved);
     }
+    syncAutoMarksWithCarNumbers();
   }
+
+  document.addEventListener('click', function(e){
+    var pop = document.getElementById('row-mark-picker-popup');
+    if(!pop) return;
+    if(e.target && (pop.contains(e.target) || (e.target.closest && e.target.closest('.row-mark-box')))) return;
+    closeMarkPickerPopup();
+  }, true);
 
   document.addEventListener('DOMContentLoaded', function(){
     var shipTab = document.querySelector('label[for="r-ship"]');
@@ -1781,7 +1921,11 @@ function calcCompute(){
         setTimeout(renderAllRowMarkBoxes, 30);
       });
     }
-    setInterval(renderAllRowMarkBoxes, 500);
+    var shipTw = document.querySelector('#panel-ship .tw');
+    if(shipTw){
+      shipTw.addEventListener('scroll', closeMarkPickerPopup, { passive: true });
+    }
+    setInterval(renderAllRowMarkBoxes, 350);
   });
 })();
 </script>
