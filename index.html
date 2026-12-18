@@ -7583,7 +7583,10 @@ document.addEventListener('DOMContentLoaded', function() {
           if (inps.item(k).value.trim() === '') { isFilled = false; break; }
         }
         if (!isFilled) {
-          shipTw.scrollTop = Math.max(0, tr.offsetTop - 6);
+          var twRect = shipTw.getBoundingClientRect();
+          var trRect = tr.getBoundingClientRect();
+          var targetTop = shipTw.scrollTop + (trRect.top - twRect.top) - 4;
+          shipTw.scrollTop = Math.max(0, targetTop);
           break;
         }
       }
