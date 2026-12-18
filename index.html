@@ -1814,7 +1814,7 @@ function calcCompute(){
 
   var prevCarStateMap = {};
 
-  // 車番が新しく入力された行・空欄に戻された行を検知して自動更新（未入力行の仮打ちは保持）
+  // 車番が新しく入力された行を検知して自動更新（仮打ち・選択済みの記号は車番を書き換えても消さない）
   function syncAutoMarksWithCarNumbers(){
     var items = getOrderedShipRowsInfo();
     var changed = false;
@@ -1824,14 +1824,11 @@ function calcCompute(){
       var wasCarFilled = !!prevCarStateMap[it.noStr];
 
       if(!it.hasCar){
-        if(wasCarFilled && saved !== ''){
-          window.setShipRowMarkValue(it.tr, '');
-          changed = true;
-        }
         prevCarStateMap[it.noStr] = false;
         continue;
       }
 
+      // 車番が「空欄 → 入力済」に変わった瞬間、まだ記号が未設定の行だけ1つ上の記号の次を自動セット
       if(!wasCarFilled && saved === '' && i > 0){
         var prevMark = '';
         for(var p = i - 1; p >= 0; p--){
