@@ -1804,7 +1804,7 @@ function calcCompute(){
 
   var prevCarStateMap = {};
 
-  // 車番が新しく入力された行・空欄に戻された行を検知して自動更新
+  // 車番が新しく入力された行・空欄に戻された行を検知して自動更新（未入力行の仮打ちは保持）
   function syncAutoMarksWithCarNumbers(){
     var items = getOrderedShipRowsInfo();
     for(var i = 0; i < items.length; i++){
@@ -1813,20 +1813,22 @@ function calcCompute(){
       var wasCarFilled = !!prevCarStateMap[it.noStr];
 
       if(!it.hasCar){
-        prevCarStateMap[it.noStr] = false;
-        if(saved !== ''){
+        // 以前車番が入っていた行がリセット等で空欄に戻された場合のみ記号も消去（仮打ちは消さない）
+        if(wasCarFilled && saved !== ''){
           localStorage.setItem(getRowMarkStorageKey(it.noStr), '');
           applyMarkStyle(it.btn, '');
         }
+        prevCarStateMap[it.noStr] = false;
         continue;
       }
 
-      // 車番が「空欄 → 入力済」に変わった瞬間だけ、1つ上の行の記号の次を自動セット
+      // 車番が「空欄 → 入力済」に変わった瞬間、まだ仮打ちがなければ1つ上の記号の次を自動セット
       if(!wasCarFilled && saved === '' && i > 0){
         var prevMark = '';
         for(var p = i - 1; p >= 0; p--){
-          if(items[p].hasCar){
-            prevMark = localStorage.getItem(getRowMarkStorageKey(items[p].noStr)) || '';
+          var cand = localStorage.getItem(getRowMarkStorageKey(items[p].noStr)) || '';
+          if(cand !== '' || items[p].hasCar){
+            prevMark = cand;
             break;
           }
         }
