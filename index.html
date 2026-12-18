@@ -1802,14 +1802,18 @@ function calcCompute(){
     }
   }
 
+  var prevCarStateMap = {};
+
   // 車番が新しく入力された行・空欄に戻された行を検知して自動更新
   function syncAutoMarksWithCarNumbers(){
     var items = getOrderedShipRowsInfo();
     for(var i = 0; i < items.length; i++){
       var it = items[i];
       var saved = localStorage.getItem(getRowMarkStorageKey(it.noStr)) || '';
+      var wasCarFilled = !!prevCarStateMap[it.noStr];
 
       if(!it.hasCar){
+        prevCarStateMap[it.noStr] = false;
         if(saved !== ''){
           localStorage.setItem(getRowMarkStorageKey(it.noStr), '');
           applyMarkStyle(it.btn, '');
@@ -1817,7 +1821,8 @@ function calcCompute(){
         continue;
       }
 
-      if(saved === '' && i > 0){
+      // 車番が「空欄 → 入力済」に変わった瞬間だけ、1つ上の行の記号の次を自動セット
+      if(!wasCarFilled && saved === '' && i > 0){
         var prevMark = '';
         for(var p = i - 1; p >= 0; p--){
           if(items[p].hasCar){
@@ -1832,6 +1837,7 @@ function calcCompute(){
           applyMarkStyle(it.btn, autoMark);
         }
       }
+      prevCarStateMap[it.noStr] = true;
     }
   }
 
