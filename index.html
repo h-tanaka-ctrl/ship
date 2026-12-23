@@ -7942,6 +7942,303 @@ window.syncShipSelectionLock = function() {
   });
 })();
 </script>
+
+<!-- 音声認識＆音声読み上げ検収機能 -->
+<script>
+(function() {
+  var isVoiceMode = false;
+  var recognition = null;
+  var isSpeaking = false;
+
+  // 音声合成（読み上げ）関数
+  function speakText(text, times, onEndCallback) {
+    if (!('speechSynthesis' in window)) {
+      if (onEndCallback) onEndCallback();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    var count = 0;
+
+    function playOnce() {
+      if (count >= times) {
+        isSpeaking = false;
+        if (onEndCallback) onEndCallback();
+        return;
+      }
+      isSpeaking = true;
+      var uttr = new SpeechSynthesisUtterance(text);
+      uttr.lang = 'ja-JP';
+      uttr.rate = 1.1;
+      uttr.onend = function() {
+        count++;
+        if (count < times) {
+          setTimeout(playOnce, 400);
+        } else {
+          isSpeaking = false;
+          if (onEndCallback) onEndCallback();
+        }
+      };
+      uttr.onerror = function() {
+        isSpeaking = false;
+        if (onEndCallback) onEndCallback();
+      };
+      window.speechSynthesis.speak(uttr);
+    }
+    playOnce();
+  }
+
+  // 音声認識結果から下4桁の英数字を抽出する
+  function extractLast4FromSpeech(transcript) {
+    var map = {'〇':'0','零':'0','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9'};
+    var s = String(transcript || '').replace(/[〇零一二三四五六七八九]/g, function(c) {
+      return map[c] || c;
+    }).replace(/[！-～]/g, function(c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+    }).replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
+
+    if (s.length >= 4) {
+      return s.slice(-4);
+    }
+    return s;
+  }
+
+  // 製品一覧から下4桁を照合し、向け先とピットを2回読み上げ＆自動検収済にする
+  function processVoiceInput(rawSpeech) {
+    if (!currentFileId) return;
+    var statusBanner = document.getElementById('voice-status-banner');
+    var code4 = extractLast4FromSpeech(rawSpeech);
+
+    if (statusBanner) {
+      statusBanner.textContent = '🎤 認識：「' + rawSpeech + '」 → 抽出：[' + (code4 || 'なし') + ']';
+    }
+    if (!code4 || code4.length < 4) return;
+
+    var listTb = document.getElementById('list');
+    if (!listTb) return;
+    var rows = listTb.rows;
+    var uninspectedHits = [];
+    var alreadyDoneHit = null;
+
+    for (var i = 0; i < rows.length; i++) {
+      var tr = rows[i];
+      if (tr.classList.contains('dest-group-row') || tr.cells.length < 8) continue;
+
+      // 積載車両バッジを除外した純粋な梱包番号を取得
+      var packTd = tr.cells[7];
+      var clone = packTd.cloneNode(true);
+      var oldBadge = clone.querySelector('.list-ship-badge');
+      if (oldBadge) oldBadge.parentNode.removeChild(oldBadge);
+
+      var rawPack = clone.textContent.replace(/[！-～]/g, function(c) {
+        return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+      }).replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
+      var packLast4 = rawPack.slice(-4);
+
+      if (packLast4 === code4) {
+        var isDone = (tr.cells[0].textContent.indexOf('検収済') !== -1);
+        if (!isDone) {
+          uninspectedHits.push(tr);
+        } else if (!alreadyDoneHit) {
+          alreadyDoneHit = tr;
+        }
+      }
+    }
+
+    // 複数重複している場合は誤検収を防ぐため警告音声を出す
+    if (uninspectedHits.length >= 2) {
+      var flt = document.getElementById('filter');
+      if (flt) {
+        flt.value = code4;
+        if (typeof flt.oninput === 'function') flt.oninput();
+      }
+      if (statusBanner) {
+        statusBanner.textContent = '⚠️ 重複：' + code4 + ' が ' + uninspectedHits.length + '件あります（画面を確認）';
+        statusBanner.style.background = '#fff3cd';
+        statusBanner.style.color = '#856404';
+      }
+      speakText('下4桁 ' + code4.split('').join(' ') + ' が ' + uninspectedHits.length + '件重複しています。画面を確認してください。', 1);
+      return;
+    }
+
+    // 1件一致（未検収）の場合：向け先とピットを2回読み上げ、自動で検収済にする
+    if (uninspectedHits.length === 1) {
+      var targetTr = uninspectedHits[0];
+      var destStrong = targetTr.cells[2].querySelector('strong');
+      var destName = (destStrong ? destStrong.textContent : targetTr.cells[2].textContent).trim();
+      var pitNum = targetTr.cells[6].textContent.replace(/番+$/g, '').trim();
+
+      var announceText = destName + '、ピット ' + (pitNum ? pitNum + '番' : 'なし');
+
+      if (statusBanner) {
+        statusBanner.textContent = '✅ 一致：' + code4 + ' → ' + announceText + '（2回読み上げ＆検収実行）';
+        statusBanner.style.background = '#e6f4ea';
+        statusBanner.style.color = '#1e8e3e';
+      }
+
+      var flt = document.getElementById('filter');
+      if (flt) {
+        flt.value = code4;
+        if (typeof flt.oninput === 'function') flt.oninput();
+      }
+
+      var btn = targetTr.cells[0].querySelector('button');
+      if (btn) {
+        btn.click();
+      }
+
+      speakText(announceText, 2);
+      return;
+    }
+
+    // すでに検収済だった場合
+    if (alreadyDoneHit) {
+      if (statusBanner) {
+        statusBanner.textContent = '⚠️ 検収済：' + code4 + ' はすでに検収済みです';
+        statusBanner.style.background = '#fff3cd';
+        statusBanner.style.color = '#856404';
+      }
+      speakText(code4.split('').join(' ') + ' は、すでに検収済みです', 1);
+      return;
+    }
+
+    // 該当なしの場合
+    if (statusBanner) {
+      statusBanner.textContent = '❌ 該当なし：' + code4;
+      statusBanner.style.background = '#fce8e6';
+      statusBanner.style.color = '#d93025';
+    }
+    speakText('該当ありません', 1);
+  }
+
+  function startVoiceRecognition() {
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert('お使いのブラウザは音声認識に対応していません。Google Chromeをご利用ください。');
+      isVoiceMode = false;
+      updateVoiceBtnUI();
+      return;
+    }
+
+    if (recognition) {
+      try { recognition.abort(); } catch (e) {}
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = 'ja-JP';
+    recognition.interimResults = false;
+    recognition.continuous = true;
+
+    recognition.onresult = function(event) {
+      if (isSpeaking) return;
+      var lastIdx = event.results.length - 1;
+      if (event.results[lastIdx].isFinal) {
+        var transcript = event.results[lastIdx][0].transcript;
+        processVoiceInput(transcript);
+      }
+    };
+
+    recognition.onerror = function(event) {
+      if (event.error === 'not-allowed') {
+        alert('マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。');
+        isVoiceMode = false;
+        updateVoiceBtnUI();
+      }
+    };
+
+    recognition.onend = function() {
+      if (isVoiceMode) {
+        setTimeout(function() {
+          if (isVoiceMode) {
+            try { recognition.start(); } catch (e) {}
+          }
+        }, 250);
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch (e) {}
+  }
+
+  function stopVoiceRecognition() {
+    isVoiceMode = false;
+    if (recognition) {
+      try { recognition.abort(); } catch (e) {}
+      recognition = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function updateVoiceBtnUI() {
+    var btn = document.getElementById('btn-voice-inspect');
+    var banner = document.getElementById('voice-status-banner');
+    if (btn) {
+      btn.textContent = isVoiceMode ? '🎤 音声:ON' : '🎤 音声:OFF';
+      btn.style.background = isVoiceMode ? '#d93025' : '#f1f3f4';
+      btn.style.color = isVoiceMode ? '#fff' : '#333';
+      btn.style.borderColor = isVoiceMode ? '#d93025' : '#ccc';
+    }
+    if (banner) {
+      banner.style.display = isVoiceMode ? 'block' : 'none';
+      if (isVoiceMode) {
+        banner.textContent = '🎤 音声待機中... 梱包番号の下4桁を話してください';
+        banner.style.background = '#e8f0fe';
+        banner.style.color = '#1a73e8';
+      }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    var fg = document.querySelector('#panel-list .fg');
+    if (!fg) return;
+
+    var row1 = fg.children[0];
+    if (row1 && !document.getElementById('btn-voice-inspect')) {
+      var vBtn = document.createElement('button');
+      vBtn.id = 'btn-voice-inspect';
+      vBtn.type = 'button';
+      vBtn.className = 'btn-c';
+      vBtn.textContent = '🎤 音声:OFF';
+      vBtn.style.cssText = 'margin:0;padding:10px 8px;font-size:13px;white-space:nowrap;flex-shrink:0';
+      vBtn.onclick = function() {
+        if (!currentFileId) {
+          alert('先に上の「🚢 対象船」から日付・船名を選択してください。');
+          return;
+        }
+        isVoiceMode = !isVoiceMode;
+        updateVoiceBtnUI();
+        if (isVoiceMode) {
+          speakText('音声検収を開始します', 1);
+          startVoiceRecognition();
+        } else {
+          stopVoiceRecognition();
+        }
+      };
+      row1.appendChild(vBtn);
+    }
+
+    if (!document.getElementById('voice-status-banner')) {
+      var vBanner = document.createElement('div');
+      vBanner.id = 'voice-status-banner';
+      vBanner.style.cssText = 'display:none;width:100%;box-sizing:border-box;padding:5px 8px;background:#e8f0fe;border:1px solid #90caf9;border-radius:4px;color:#1a73e8;font-size:12px;font-weight:bold;text-align:center';
+      fg.appendChild(vBanner);
+    }
+
+    // 対象船を切り替えたときは安全のため音声モードを自動OFFにする
+    var shipSel = document.getElementById('ship-file-selector');
+    if (shipSel) {
+      shipSel.addEventListener('change', function() {
+        if (isVoiceMode) {
+          stopVoiceRecognition();
+          updateVoiceBtnUI();
+        }
+      });
+    }
+  });
+})();
+</script>
 </body>
 </html>
 
