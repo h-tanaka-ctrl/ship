@@ -7973,28 +7973,37 @@ window.syncShipSelectionLock = function() {
     }
   });
 
-  // Bluetoothイヤホンの頭切れ防止用（極小の無音トーンを鳴らして音声回路を起こす）
+  var sharedAudioCtx = null;
+
+  // 実際に聞こえる「ピッ」音を出してBluetoothの音声出力を確実に起こす
   function wakeBluetoothAudio(callback) {
     try {
       var AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
-        var ctx = new AudioCtx();
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        gain.gain.value = 0.001; // 聞こえないレベルの極小音
+        if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+          sharedAudioCtx = new AudioCtx();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume();
+        }
+        var now = sharedAudioCtx.currentTime;
+        var osc = sharedAudioCtx.createOscillator();
+        var gain = sharedAudioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now); // 聞き取りやすい高めの「ピッ」音
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
         osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        setTimeout(function() {
-          try { osc.stop(); ctx.close(); } catch (e) {}
-          if (callback) callback();
-        }, 550); // 0.55秒待機してイヤホンの接続を完全に起こす
-        return;
+        gain.connect(sharedAudioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
       }
     } catch (e) {}
+
+    // イヤホンが通話(HFP)から音声再生(A2DP)へ切り替わるのを0.75秒待つ
     setTimeout(function() {
       if (callback) callback();
-    }, 550);
+    }, 750);
   }
 
   // 音声合成（読み上げ）関数
@@ -8005,34 +8014,51 @@ window.syncShipSelectionLock = function() {
     }
     window.speechSynthesis.cancel();
     isSpeaking = true;
+
+    // 読み上げ中はマイクを一旦止めてBluetoothの音声出力を優先させる
+    if (recognition) {
+      try { recognition.abort(); } catch (e) {}
+    }
+
     var count = 0;
+
+    function finishSpeak() {
+      isSpeaking = false;
+      if (onEndCallback) onEndCallback();
+      // 読み上げ完了後、少し間を置いてマイク待機を再開
+      if (isVoiceMode) {
+        setTimeout(function() {
+          if (isVoiceMode && !isSpeaking) {
+            startVoiceRecognition();
+          }
+        }, 300);
+      }
+    }
 
     function playOnce() {
       if (count >= times) {
-        isSpeaking = false;
-        if (onEndCallback) onEndCallback();
+        finishSpeak();
         return;
       }
-      var uttr = new SpeechSynthesisUtterance(text);
+      // 先頭に全角スペースを入れて発声の立ち上がりを保護
+      var uttr = new SpeechSynthesisUtterance('　' + text);
       uttr.lang = 'ja-JP';
-      uttr.rate = 1.05; // 少し聞き取りやすい速度に調整
+      uttr.rate = 1.0;
       uttr.onend = function() {
         count++;
         if (count < times) {
-          setTimeout(playOnce, 450);
+          setTimeout(playOnce, 500);
         } else {
-          isSpeaking = false;
-          if (onEndCallback) onEndCallback();
+          finishSpeak();
         }
       };
       uttr.onerror = function() {
-        isSpeaking = false;
-        if (onEndCallback) onEndCallback();
+        finishSpeak();
       };
       window.speechSynthesis.speak(uttr);
     }
 
-    // 1回目の発声前にイヤホンの音声回路を起こしてから読み上げ開始
+    // 「ピッ」音でイヤホンを起こし、0.75秒後に1回目の読み上げを開始
     wakeBluetoothAudio(playOnce);
   }
 
