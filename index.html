@@ -7949,6 +7949,29 @@ window.syncShipSelectionLock = function() {
   var isVoiceMode = false;
   var recognition = null;
   var isSpeaking = false;
+  var wakeLock = null;
+
+  // 音声モードONの間、スマホの画面スリープを防止する
+  function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock.request('screen').then(function(lock) {
+        wakeLock = lock;
+      }).catch(function() {});
+    }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) {
+      try { wakeLock.release(); } catch (e) {}
+      wakeLock = null;
+    }
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden && isVoiceMode) {
+      requestWakeLock();
+    }
+  });
 
   // 音声合成（読み上げ）関数
   function speakText(text, times, onEndCallback) {
@@ -8157,11 +8180,13 @@ window.syncShipSelectionLock = function() {
 
     try {
       recognition.start();
+      requestWakeLock();
     } catch (e) {}
   }
 
   function stopVoiceRecognition() {
     isVoiceMode = false;
+    releaseWakeLock();
     if (recognition) {
       try { recognition.abort(); } catch (e) {}
       recognition = null;
