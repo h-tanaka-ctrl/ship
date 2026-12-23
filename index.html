@@ -7973,6 +7973,30 @@ window.syncShipSelectionLock = function() {
     }
   });
 
+  // Bluetoothイヤホンの頭切れ防止用（極小の無音トーンを鳴らして音声回路を起こす）
+  function wakeBluetoothAudio(callback) {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        var ctx = new AudioCtx();
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        gain.gain.value = 0.001; // 聞こえないレベルの極小音
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(function() {
+          try { osc.stop(); ctx.close(); } catch (e) {}
+          if (callback) callback();
+        }, 550); // 0.55秒待機してイヤホンの接続を完全に起こす
+        return;
+      }
+    } catch (e) {}
+    setTimeout(function() {
+      if (callback) callback();
+    }, 550);
+  }
+
   // 音声合成（読み上げ）関数
   function speakText(text, times, onEndCallback) {
     if (!('speechSynthesis' in window)) {
@@ -7980,6 +8004,7 @@ window.syncShipSelectionLock = function() {
       return;
     }
     window.speechSynthesis.cancel();
+    isSpeaking = true;
     var count = 0;
 
     function playOnce() {
@@ -7988,14 +8013,13 @@ window.syncShipSelectionLock = function() {
         if (onEndCallback) onEndCallback();
         return;
       }
-      isSpeaking = true;
       var uttr = new SpeechSynthesisUtterance(text);
       uttr.lang = 'ja-JP';
-      uttr.rate = 1.1;
+      uttr.rate = 1.05; // 少し聞き取りやすい速度に調整
       uttr.onend = function() {
         count++;
         if (count < times) {
-          setTimeout(playOnce, 400);
+          setTimeout(playOnce, 450);
         } else {
           isSpeaking = false;
           if (onEndCallback) onEndCallback();
@@ -8007,7 +8031,9 @@ window.syncShipSelectionLock = function() {
       };
       window.speechSynthesis.speak(uttr);
     }
-    playOnce();
+
+    // 1回目の発声前にイヤホンの音声回路を起こしてから読み上げ開始
+    wakeBluetoothAudio(playOnce);
   }
 
   // 音声認識結果から下4桁の英数字を抽出する
