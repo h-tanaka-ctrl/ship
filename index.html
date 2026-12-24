@@ -8654,9 +8654,48 @@ window.syncShipSelectionLock = function() {
       fg.appendChild(vBanner);
     }
 
+    var wasListVoiceActiveBeforeLeave = false;
+
+    window.pauseListVoiceForTabSwitch = function() {
+      if (isMicListening) {
+        wasListVoiceActiveBeforeLeave = isVoiceActive;
+        stopVoiceRecognition();
+        updateVoiceBtnUI();
+      }
+    };
+
+    window.resumeListVoiceIfNeeded = function() {
+      var rList = document.getElementById('r-list');
+      if (!rList || !rList.checked) return;
+      if (wasListVoiceActiveBeforeLeave && !isMicListening && currentFileId) {
+        wasListVoiceActiveBeforeLeave = false;
+        if (typeof window.pauseSpVoiceForTabSwitch === 'function') {
+          window.pauseSpVoiceForTabSwitch();
+        }
+        isMicListening = true;
+        isVoiceActive = true;
+        updateVoiceBtnUI();
+        speakText('音声オン', 1);
+        startVoiceRecognition();
+      }
+    };
+
+    var tabRadios = document.querySelectorAll('input[name="tab"]');
+    for (var t = 0; t < tabRadios.length; t++) {
+      tabRadios[t].addEventListener('change', function() {
+        var rList = document.getElementById('r-list');
+        if (rList && rList.checked) {
+          setTimeout(window.resumeListVoiceIfNeeded, 80);
+        } else {
+          window.pauseListVoiceForTabSwitch();
+        }
+      });
+    }
+
     var shipSel = document.getElementById('ship-file-selector');
     if (shipSel) {
       shipSel.addEventListener('change', function() {
+        wasListVoiceActiveBeforeLeave = false;
         if (isMicListening) {
           stopVoiceRecognition();
           updateVoiceBtnUI();
@@ -9002,9 +9041,9 @@ window.syncShipSelectionLock = function() {
       vBtn.style.cssText = 'margin:0;padding:12px 8px;font-size:13px;font-weight:bold;white-space:nowrap';
       vBtn.onclick = function() {
         if (!isSpMicListening) {
-          var listVoiceBtn = document.getElementById('btn-voice-inspect');
-          if (listVoiceBtn && listVoiceBtn.textContent.indexOf('停止') === -1) {
-            listVoiceBtn.click();
+          window.spVoiceUserEnabled = true;
+          if (typeof window.pauseListVoiceForTabSwitch === 'function') {
+            window.pauseListVoiceForTabSwitch();
           }
           isSpMicListening = true;
           isSpVoiceActive = true;
@@ -9012,6 +9051,7 @@ window.syncShipSelectionLock = function() {
           speakSpText('音声オン');
           startSpVoiceRecognition();
         } else {
+          window.spVoiceUserEnabled = false;
           stopSpVoiceRecognition();
           updateSpVoiceBtnUI();
         }
@@ -9040,6 +9080,25 @@ window.syncShipSelectionLock = function() {
     }
   }
 
+  window.pauseSpVoiceForTabSwitch = function() {
+    if (isSpMicListening) {
+      stopSpVoiceRecognition();
+      updateSpVoiceBtnUI();
+    }
+  };
+
+  function autoStartSpVoiceIfEnabled() {
+    if (!window.spVoiceUserEnabled || isSpMicListening) return;
+    if (typeof window.pauseListVoiceForTabSwitch === 'function') {
+      window.pauseListVoiceForTabSwitch();
+    }
+    isSpMicListening = true;
+    isSpVoiceActive = true;
+    updateSpVoiceBtnUI();
+    speakSpText('音声オン');
+    startSpVoiceRecognition();
+  }
+
   document.addEventListener('DOMContentLoaded', function() {
     ensureSpVoiceUI();
     setTimeout(ensureSpVoiceUI, 200);
@@ -9049,12 +9108,31 @@ window.syncShipSelectionLock = function() {
       var obs = new MutationObserver(function() {
         if (spModal.style.display === 'block') {
           ensureSpVoiceUI();
+          setTimeout(autoStartSpVoiceIfEnabled, 80);
         } else if (spModal.style.display === 'none' && isSpMicListening) {
           stopSpVoiceRecognition();
           updateSpVoiceBtnUI();
         }
       });
       obs.observe(spModal, { attributes: true, attributeFilter: ['style'] });
+    }
+
+    var tabRadios = document.querySelectorAll('input[name="tab"]');
+    for (var t = 0; t < tabRadios.length; t++) {
+      tabRadios[t].addEventListener('change', function() {
+        var rShip = document.getElementById('r-ship');
+        if (!rShip || !rShip.checked) {
+          window.pauseSpVoiceForTabSwitch();
+        }
+      });
+    }
+
+    var shipSel = document.getElementById('ship-file-selector');
+    if (shipSel) {
+      shipSel.addEventListener('change', function() {
+        window.spVoiceUserEnabled = false;
+        window.pauseSpVoiceForTabSwitch();
+      });
     }
   });
 })();
