@@ -568,6 +568,7 @@ function rebuildList(list){
     tr.dataset.code = p.barcode || '';
     tr.dataset.bflag = p.bFlag || '';
     tr.dataset.oil = p.oilFlag || '';
+    tr.dataset.voicedest = p.voiceDest || '';
     var td0=document.createElement('td'),btn=document.createElement('button');
     btn.type='button';btn.className=ok?'btn-inspected':'btn-uninspected';
     btn.textContent=ok?'✅ 検収済':'未検収';
@@ -8154,9 +8155,10 @@ window.syncShipSelectionLock = function() {
       var targetTr = uninspectedHits[0];
       var destStrong = targetTr.cells[2].querySelector('strong');
       var destName = (destStrong ? destStrong.textContent : targetTr.cells[2].textContent).trim();
+      var voiceDestName = (targetTr.dataset.voicedest || '').trim() || destName;
       var pitNum = targetTr.cells[6].textContent.replace(/番+$/g, '').trim();
 
-      var announceText = destName + '、ピット ' + (pitNum ? pitNum + '番' : 'なし');
+      var announceText = voiceDestName + '、ピット ' + (pitNum ? pitNum + '番' : 'なし');
 
       if (statusBanner) {
         statusBanner.textContent = '✅ 一致：' + code4 + ' → ' + announceText + '（2回読み上げ＆検収実行）';
