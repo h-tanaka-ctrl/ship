@@ -7345,6 +7345,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
       if (Object.prototype.hasOwnProperty.call(stateMap, codeKey)) {
         var wantDone = !!stateMap[codeKey];
+        var rowPkClone = tr.cells.item(7).cloneNode(true);
+        var rowOldBadge = rowPkClone.querySelector('.list-ship-badge');
+        if (rowOldBadge) rowOldBadge.parentNode.removeChild(rowOldBadge);
+        var rowKeyId = makeVoiceDoneKey(rawBc, rowPkClone.textContent.trim(), getRowPureWeight(tr));
+        if (window.voiceDoneKeys && window.voiceDoneKeys[rowKeyId]) {
+          wantDone = true;
+        }
         var btn = tr.cells.item(0).querySelector('button');
         var curDone = btn ? (btn.textContent.indexOf('検収済') !== -1) : false;
 
@@ -8294,12 +8301,10 @@ window.syncShipSelectionLock = function() {
 
         if (targetBarcode || targetPackNo) {
           if (targetBarcode && typeof inspectLockMap !== 'undefined') inspectLockMap[targetBarcode] = true;
-          google.script.run.withSuccessHandler(function(list) {
+          google.script.run.withSuccessHandler(function() {
             if (targetBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
-            if (myGen === window.inspectReqGen && typeof rebuildList === 'function') {
-              window.lastInspectActionTime = Date.now();
-              rebuildList(list);
-            }
+            window.lastInspectActionTime = Date.now();
+            if (typeof checkAllDone === 'function') checkAllDone();
           }).withFailureHandler(function() {
             if (targetBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
           }).markInspected(targetBarcode, targetPackNo, doneWt);
@@ -8441,12 +8446,10 @@ window.syncShipSelectionLock = function() {
 
       if (singleBarcode || singlePackNo) {
         if (singleBarcode && typeof inspectLockMap !== 'undefined') inspectLockMap[singleBarcode] = true;
-        google.script.run.withSuccessHandler(function(list) {
+        google.script.run.withSuccessHandler(function() {
           if (singleBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[singleBarcode];
-          if (singleGen === window.inspectReqGen && typeof rebuildList === 'function') {
-            window.lastInspectActionTime = Date.now();
-            rebuildList(list);
-          }
+          window.lastInspectActionTime = Date.now();
+          if (typeof checkAllDone === 'function') checkAllDone();
         }).withFailureHandler(function() {
           if (singleBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[singleBarcode];
         }).markInspected(singleBarcode, singlePackNo, singleWt);
