@@ -8272,10 +8272,14 @@ window.syncShipSelectionLock = function() {
         pendingDupList = null;
         pendingDupCode4 = '';
 
-        var confirmMsg = '下4桁 ' + doneCode4.split('').join(' ') + '、重量 ' + doneWtSpeech + ' を検収済みにしました';
+        var dupDestStrong = matchedTr.cells[2].querySelector('strong');
+        var dupDestName = (dupDestStrong ? dupDestStrong.textContent : matchedTr.cells[2].textContent).trim();
+        var dupVoiceDest = (matchedTr.dataset.voicedest || '').trim() || dupDestName;
+        var dupPitNum = matchedTr.cells[6].textContent.replace(/番+$/g, '').trim();
+        var confirmMsg = dupVoiceDest + '、ピット ' + (dupPitNum ? dupPitNum + '番' : 'なし');
 
         if (statusBanner) {
-          statusBanner.textContent = '✅ 確定：' + doneCode4 + '（' + doneWtSpeech + '）を検収済みにしました';
+          statusBanner.textContent = '✅ 確定：' + doneCode4 + '（' + doneWtSpeech + '）→ ' + confirmMsg;
           statusBanner.style.background = '#e6f4ea';
           statusBanner.style.color = '#1e8e3e';
         }
