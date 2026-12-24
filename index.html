@@ -8230,7 +8230,9 @@ window.syncShipSelectionLock = function() {
         var doneCode4 = pendingDupCode4;
         var doneWt = getRowPureWeight(matchedTr);
         var doneWtSpeech = formatWeightForSpeech(doneWt);
-        var targetBarcode = (matchedTr.dataset.code || matchedTr.cells[1].textContent || '').trim();
+        var bcCell = matchedTr.cells[1];
+        var rawBcText = matchedTr.dataset.code || (bcCell.firstChild ? bcCell.firstChild.textContent : bcCell.textContent);
+        var targetBarcode = String(rawBcText || '').trim();
         pendingDupList = null;
         pendingDupCode4 = '';
 
@@ -8242,12 +8244,10 @@ window.syncShipSelectionLock = function() {
           statusBanner.style.color = '#1e8e3e';
         }
 
-        // 1. 3秒ごとの自動同期による上書き戻しをロック
         if (targetBarcode && typeof inspectLockMap !== 'undefined') {
           inspectLockMap[targetBarcode] = true;
         }
 
-        // 2. クリックイベントは使わず、直接UIを「検収済（緑色）」に確定させる
         var btnDup = matchedTr.cells[0].querySelector('button');
         if (btnDup) {
           btnDup.className = 'btn-inspected';
@@ -8258,7 +8258,6 @@ window.syncShipSelectionLock = function() {
           checkAllDone();
         }
 
-        // 3. 反転（toggleInspect）ではなく確定専用（markInspected）でスプレッドシートへ保存
         if (targetBarcode && typeof google !== 'undefined' && google.script && google.script.run) {
           google.script.run.withSuccessHandler(function(list) {
             if (typeof inspectLockMap !== 'undefined') {
@@ -8273,6 +8272,8 @@ window.syncShipSelectionLock = function() {
             }
             alert('スプレッドシート保存エラー: ' + err.message);
           }).markInspected(targetBarcode);
+        } else {
+          alert('バーコードが取得できないため保存できませんでした');
         }
 
         speakText(confirmMsg, 1);
