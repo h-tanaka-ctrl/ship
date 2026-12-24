@@ -8737,6 +8737,7 @@ window.syncShipSelectionLock = function() {
   var isSpSpeaking = false;
   var spAudioCtx = null;
   var autoOpenSpTimer = null;
+  var isContinuousCarEntryMode = false;
   var lastSpokenShipText = '';
 
   function wakeSpAudio(callback) {
@@ -8848,20 +8849,29 @@ window.syncShipSelectionLock = function() {
     }
   }
 
-  function enterCarNumberByVoice(carNoStr, isContinuousChain) {
+  function findNextTargetShipRowForVoice() {
     var dataRows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
-    var targetRow = null;
-    var rowNoStr = '';
-
-    for (var i = 0; i < dataRows.length; i++) {
+    var lastGreenIdx = -1;
+    for (var g = 0; g < dataRows.length; g++) {
+      if (dataRows[g].classList.contains('inspected-row')) {
+        lastGreenIdx = g;
+      }
+    }
+    for (var i = lastGreenIdx + 1; i < dataRows.length; i++) {
       var tr = dataRows[i];
       var cInp = tr.cells.item(1).querySelector('input');
       if (cInp && cInp.value.trim() === '') {
-        targetRow = tr;
-        rowNoStr = tr.cells.item(0).firstChild ? tr.cells.item(0).firstChild.textContent.trim() : String(i + 1);
-        break;
+        var rowNoStr = tr.cells.item(0).firstChild ? tr.cells.item(0).firstChild.textContent.trim() : String(i + 1);
+        return { row: tr, noStr: rowNoStr };
       }
     }
+    return null;
+  }
+
+  function enterCarNumberByVoice(carNoStr, isContinuousChain) {
+    var nextTarget = findNextTargetShipRowForVoice();
+    var targetRow = nextTarget ? nextTarget.row : null;
+    var rowNoStr = nextTarget ? nextTarget.noStr : '';
 
     if (!targetRow) {
       speakSpText('車両一覧がいっぱいです');
@@ -8887,6 +8897,7 @@ window.syncShipSelectionLock = function() {
     }
 
     if (isContinuousChain) {
+      isContinuousCarEntryMode = true;
       speakSpText(rowNoStr + '回目、車番 ' + carNoStr);
       return;
     }
@@ -8894,18 +8905,20 @@ window.syncShipSelectionLock = function() {
     speakSpText('車番 ' + carNoStr + '、製品選択へ進みます');
     autoOpenSpTimer = setTimeout(function() {
       autoOpenSpTimer = null;
+      if (isContinuousCarEntryMode) return;
       var spModal = document.getElementById('sp-modal');
       var rShip = document.getElementById('r-ship');
       if (rShip && rShip.checked && (!spModal || spModal.style.display !== 'block')) {
         openProductSelectForRow(targetRow, true);
       }
-    }, 1800);
+    }, 2200);
   }
 
   function processShipTabVoiceInput(rawSpeech) {
     var cleanCmd = String(rawSpeech || '').replace(/\s+/g, '').toLowerCase();
 
     if (cleanCmd === 'オン' || cleanCmd === 'おん' || cleanCmd === 'on' || cleanCmd === '音声オン' || cleanCmd === '開始') {
+      isContinuousCarEntryMode = false;
       if (!isShipVoiceActive) {
         isShipVoiceActive = true;
         updateShipTabVoiceUI();
@@ -8915,6 +8928,7 @@ window.syncShipSelectionLock = function() {
     }
 
     if (cleanCmd === 'オフ' || cleanCmd === 'おふ' || cleanCmd === 'off' || cleanCmd === '音声オフ' || cleanCmd === '停止') {
+      isContinuousCarEntryMode = false;
       if (autoOpenSpTimer) {
         clearTimeout(autoOpenSpTimer);
         autoOpenSpTimer = null;
@@ -8931,14 +8945,15 @@ window.syncShipSelectionLock = function() {
 
     var norm = normalizeSpSpeech(rawSpeech);
 
-    // 音声認識の誤変換（「しゃばん」「車両番号」「社番」「車版」「番」など）を統一
+    // 音声認識の誤変換（「しゃばん」「車両番号」「社番」「車版」など）を統一
     var unifiedSpeech = norm
       .replace(/(?:車両番号|しゃりょうばんごう|車番|しゃばん|社番|車版|斜板)/g, '車番')
       .replace(/^([0-9]+|トラックス|とらっくす|ひさつ|ヒサツ|久津)$/, '車番$1');
 
-    // 1. 「車番○○の重量」→ 該当車番の製品選択モーダルへ自動移動
+    // 1. 「車番○○の重量」→ 該当車番の製品選択モーダルへ自動移動（連続入力モードも解除）
     var weightReqMatch = unifiedSpeech.match(/車番\s*(.+?)\s*の\s*(?:重量|じゅうりょう)/);
     if (weightReqMatch) {
+      isContinuousCarEntryMode = false;
       if (autoOpenSpTimer) {
         clearTimeout(autoOpenSpTimer);
         autoOpenSpTimer = null;
@@ -8973,7 +8988,7 @@ window.syncShipSelectionLock = function() {
       return;
     }
 
-    // 2. 「車番○○」（連続発話・数字のみ発話含む）→ 上から順番に車番入力
+    // 2. 「車番○○」（1回発話・連続発話・2回目以降の連続追加入力）→ 緑色の次の行から順番に車番入力
     var carTokens = unifiedSpeech.split(/(?=車番)/);
     var parsedCars = [];
     for (var c = 0; c < carTokens.length; c++) {
@@ -8987,6 +9002,7 @@ window.syncShipSelectionLock = function() {
 
     if (parsedCars.length > 0) {
       if (parsedCars.length >= 2) {
+        isContinuousCarEntryMode = true;
         if (autoOpenSpTimer) {
           clearTimeout(autoOpenSpTimer);
           autoOpenSpTimer = null;
@@ -8996,8 +9012,8 @@ window.syncShipSelectionLock = function() {
         }
         speakSpText(parsedCars.length + '台分の車番を連続入力しました');
       } else {
-        var wasWaiting = !!autoOpenSpTimer;
-        enterCarNumberByVoice(parsedCars[0], wasWaiting);
+        var isChain = isContinuousCarEntryMode || !!autoOpenSpTimer;
+        enterCarNumberByVoice(parsedCars[0], isChain);
       }
       return;
     }
@@ -9396,6 +9412,15 @@ window.syncShipSelectionLock = function() {
             isShipVoiceActive = true;
             window.spVoiceUserEnabled = true;
             updateShipTabVoiceUI();
+            var nextInfo = findNextTargetShipRowForVoice();
+            if (nextInfo && nextInfo.row) {
+              var shipTw = document.querySelector('#panel-ship .tw');
+              if (shipTw) {
+                var twRect = shipTw.getBoundingClientRect();
+                var trRect = nextInfo.row.getBoundingClientRect();
+                shipTw.scrollTop = Math.max(0, shipTw.scrollTop + (trRect.top - twRect.top) - 10);
+              }
+            }
             speakSpText('音声オン');
             ensureSharedVoiceRecognition();
           } else {
