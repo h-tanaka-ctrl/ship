@@ -8324,6 +8324,9 @@ window.syncShipSelectionLock = function() {
         speakText(confirmMsg, 2);
         return;
       } else {
+        // 該当しない場合は、現在読み上げ中のアナウンスを中断せず最後まで続ける
+        if (isSpeaking) return;
+
         var retryWeights = [];
         for (var r = 0; r < pendingDupList.length; r++) {
           var wStr = getRowPureWeight(pendingDupList[r]);
@@ -8471,6 +8474,7 @@ window.syncShipSelectionLock = function() {
     }
 
     if (alreadyDoneHit) {
+      if (isSpeaking) return;
       if (statusBanner) {
         statusBanner.textContent = '⚠️ 検収済：' + code4 + ' はすでに検収済みです';
         statusBanner.style.background = '#fff3cd';
@@ -8480,6 +8484,7 @@ window.syncShipSelectionLock = function() {
       return;
     }
 
+    if (isSpeaking) return;
     if (statusBanner) {
       statusBanner.textContent = '❌ 該当なし：' + code4;
       statusBanner.style.background = '#fce8e6';
@@ -8510,6 +8515,8 @@ window.syncShipSelectionLock = function() {
     recognition.onresult = function(event) {
       var lastIdx = event.results.length - 1;
       var res = event.results[lastIdx];
+      if (!res.isFinal) return;
+
       var transcript = res[0].transcript;
       var cleanHeard = String(transcript || '').replace(/\s+/g, '');
 
@@ -8518,14 +8525,8 @@ window.syncShipSelectionLock = function() {
         return;
       }
 
-      // 読み上げ中に作業者が声を出したら即座に読み上げを止めて次へ進む
-      if (isSpeaking && cleanHeard.length >= 2) {
-        stopCurrentSpeech();
-      }
-
-      if (res.isFinal) {
-        processVoiceInput(transcript);
-      }
+      // ここではまだアナウンスを止めず、該当した場合のみ processVoiceInput 内で中断して進む
+      processVoiceInput(transcript);
     };
 
     recognition.onerror = function(event) {
