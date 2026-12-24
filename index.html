@@ -7428,8 +7428,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (detailCard && detailCard.style.display === 'block' && dCode && scanBadge) {
       var shownRaw = (dCode.textContent || '').replace(/^バーコード:\s*/, '').trim();
       var shownKey = normSyncCode(shownRaw);
-      if (shownKey && Object.prototype.hasOwnProperty.call(stateMap, shownKey)) {
-        var isShownDone = !!stateMap[shownKey];
+      if (shownKey && Object.prototype.hasOwnProperty.call(codeMap, shownKey)) {
+        var isShownDone = !!codeMap[shownKey];
         if (isShownDone && scanBadge.textContent.indexOf('記録中') === -1) {
           scanBadge.className = 'badge';
           scanBadge.textContent = '✅ 検収済';
