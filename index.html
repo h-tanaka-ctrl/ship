@@ -8231,7 +8231,14 @@ window.syncShipSelectionLock = function() {
         var doneCode4 = pendingDupCode4;
         var doneWt = getRowPureWeight(matchedTr);
         var doneWtSpeech = formatWeightForSpeech(doneWt);
-        var targetBarcode = (matchedTr.dataset.code || matchedTr.cells[1].textContent || '').trim();
+        var rawCellCode = matchedTr.cells[1].firstChild ? matchedTr.cells[1].firstChild.textContent : matchedTr.cells[1].textContent;
+        var targetBarcode = String(matchedTr.dataset.code || rawCellCode || '').trim();
+
+        var packClone = matchedTr.cells[7].cloneNode(true);
+        var oldSpBadge = packClone.querySelector('.list-ship-badge');
+        if (oldSpBadge) oldSpBadge.parentNode.removeChild(oldSpBadge);
+        var targetPackNo = packClone.textContent.trim();
+
         pendingDupList = null;
         pendingDupCode4 = '';
 
@@ -8264,23 +8271,33 @@ window.syncShipSelectionLock = function() {
 
         if (typeof checkAllDone === 'function') checkAllDone();
 
-        // 操作時刻とリクエスト世代を記録し、古い通信や定期同期による巻き戻しを遮断
+        // 直近確定リストに保持し、通信完了前の再描画で消えないよう保護
+        window.voiceConfirmedPacks = window.voiceConfirmedPacks || {};
+        if (targetPackNo) window.voiceConfirmedPacks[targetPackNo] = Date.now();
+
         window.lastInspectActionTime = Date.now();
         window.inspectReqGen = (window.inspectReqGen || 0) + 1;
         var myGen = window.inspectReqGen;
 
-        if (targetBarcode) {
-          if (typeof inspectLockMap !== 'undefined') inspectLockMap[targetBarcode] = true;
+        if (targetBarcode || targetPackNo) {
+          if (targetBarcode && typeof inspectLockMap !== 'undefined') inspectLockMap[targetBarcode] = true;
           google.script.run.withSuccessHandler(function(list) {
-            if (typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
-            // 自分が最新の通信である場合のみ一覧を再描画（1個目の遅延応答は無視）
+            if (targetBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
+            if (Array.isArray(list) && window.voiceConfirmedPacks) {
+              for (var k = 0; k < list.length; k++) {
+                var pk = String(list[k].packNo || '').trim();
+                if (pk && window.voiceConfirmedPacks[pk] && (Date.now() - window.voiceConfirmedPacks[pk] < 15000)) {
+                  list[k].inspected = '検収済';
+                }
+              }
+            }
             if (myGen === window.inspectReqGen && typeof rebuildList === 'function') {
               window.lastInspectActionTime = Date.now();
               rebuildList(list);
             }
           }).withFailureHandler(function() {
-            if (typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
-          }).markInspected(targetBarcode);
+            if (targetBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
+          }).markInspected(targetBarcode, targetPackNo, doneWt);
         }
 
         speakText(confirmMsg, 1);
