@@ -8186,7 +8186,7 @@ window.syncShipSelectionLock = function() {
       if (!isVoiceActive) {
         isVoiceActive = true;
         updateVoiceBtnUI();
-        speakText('音声オン', 1);
+        wakeBluetoothAudio();
       }
       return;
     }
@@ -8675,7 +8675,7 @@ window.syncShipSelectionLock = function() {
         isMicListening = true;
         isVoiceActive = true;
         updateVoiceBtnUI();
-        speakText('音声オン', 1);
+        wakeBluetoothAudio();
         startVoiceRecognition();
       }
     };
@@ -8702,6 +8702,30 @@ window.syncShipSelectionLock = function() {
         }
       });
     }
+
+    // 上部の「リセット」ボタンを押したら、重複重量待ち状態も解除して一から検索できるようにする
+    document.addEventListener('click', function(e) {
+      var btn = e.target && e.target.closest ? e.target.closest('button') : e.target;
+      if (btn && btn.id === 'filter-reset-btn') {
+        pendingDupList = null;
+        pendingDupCode4 = '';
+        if (typeof stopCurrentSpeech === 'function') {
+          stopCurrentSpeech();
+        }
+        var statusBanner = document.getElementById('voice-status-banner');
+        if (statusBanner && isMicListening) {
+          if (isVoiceActive) {
+            statusBanner.textContent = '🎤 音声ON：下4桁を話してください（「オフ」で一時停止）';
+            statusBanner.style.background = '#e8f0fe';
+            statusBanner.style.color = '#1a73e8';
+          } else {
+            statusBanner.textContent = '⏸️ 音声OFF中（「オン」と言うと再開します）';
+            statusBanner.style.background = '#fff3cd';
+            statusBanner.style.color = '#856404';
+          }
+        }
+      }
+    }, true);
   });
 })();
 
@@ -8814,7 +8838,7 @@ window.syncShipSelectionLock = function() {
       if (!isSpVoiceActive) {
         isSpVoiceActive = true;
         updateSpVoiceBtnUI();
-        speakSpText('音声オン');
+        wakeSpAudio();
       }
       return;
     }
@@ -8905,7 +8929,7 @@ window.syncShipSelectionLock = function() {
         banner.style.background = '#fff3cd';
         banner.style.color = '#856404';
       }
-      speakSpText(speechLabel + ' が ' + count + '件あります。画面から選択してください。');
+      speakSpText('該当が' + count + '件、選択してください');
       return;
     }
     // すでに選択済みの1件のみだった場合
@@ -9048,7 +9072,7 @@ window.syncShipSelectionLock = function() {
           isSpMicListening = true;
           isSpVoiceActive = true;
           updateSpVoiceBtnUI();
-          speakSpText('音声オン');
+          wakeSpAudio();
           startSpVoiceRecognition();
         } else {
           window.spVoiceUserEnabled = false;
