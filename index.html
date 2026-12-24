@@ -8242,11 +8242,37 @@ window.syncShipSelectionLock = function() {
           statusBanner.style.color = '#1e8e3e';
         }
 
+        // 1. 3秒ごとの自動同期による上書き戻しをロック
+        if (targetBarcode && typeof inspectLockMap !== 'undefined') {
+          inspectLockMap[targetBarcode] = true;
+        }
+
+        // 2. クリックイベントは使わず、直接UIを「検収済（緑色）」に確定させる
         var btnDup = matchedTr.cells[0].querySelector('button');
         if (btnDup) {
-          btnDup.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-        } else if (targetBarcode && typeof window.toggleInspect === 'function') {
-          window.toggleInspect(targetBarcode, null);
+          btnDup.className = 'btn-inspected';
+          btnDup.textContent = '✅ 検収済';
+        }
+        matchedTr.classList.add('inspected-row');
+        if (typeof checkAllDone === 'function') {
+          checkAllDone();
+        }
+
+        // 3. 反転（toggleInspect）ではなく確定専用（markInspected）でスプレッドシートへ保存
+        if (targetBarcode && typeof google !== 'undefined' && google.script && google.script.run) {
+          google.script.run.withSuccessHandler(function(list) {
+            if (typeof inspectLockMap !== 'undefined') {
+              delete inspectLockMap[targetBarcode];
+            }
+            if (Array.isArray(list) && typeof rebuildList === 'function') {
+              rebuildList(list);
+            }
+          }).withFailureHandler(function(err) {
+            if (typeof inspectLockMap !== 'undefined') {
+              delete inspectLockMap[targetBarcode];
+            }
+            alert('スプレッドシート保存エラー: ' + err.message);
+          }).markInspected(targetBarcode);
         }
 
         speakText(confirmMsg, 1);
