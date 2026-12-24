@@ -560,18 +560,13 @@ function toggleInspect(b, el) {
   }).toggleInspect(b);
 }
 function rebuildList(list){
-  var d=list||new Array(),tb=document.getElementById('function rebuildList(list){
   var d=list||new Array(),tb=document.getElementById('list');tb.innerHTML='';
   document.getElementById('cnt').textContent=d.length;
-    d.forEach(function(p){
+  d.forEach(function(p){
     var keyId = String(p.barcode || '') + '|' + String(p.packNo || '') + '|' + String(p.weight || '').replace(/,/g, '').trim();
     if (window.voiceDoneKeys && window.voiceDoneKeys[keyId]) {
       p.inspected = '検収済';
     }
-    var ok=(p.inspected==='検収済'),tr=document.createElement('tr');
-list');tb.innerHTML='';
-  document.getElementById('cnt').textContent=d.length;
-    d.forEach(function(p){
     var ok=(p.inspected==='検収済'),tr=document.createElement('tr');
     if(ok)tr.className='inspected-row';
     tr.dataset.code = p.barcode || '';
