@@ -7297,6 +7297,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   function applyRealtimeProducts(list) {
     if (!Array.isArray(list)) return;
+    if (window.lastInspectActionTime && (Date.now() - window.lastInspectActionTime < 6000)) return;
     var sigParts = [];
     for (var i = 0; i < list.length; i++) {
       sigParts.push((list[i].barcode || '') + ':' + (list[i].inspected || ''));
@@ -8263,12 +8264,20 @@ window.syncShipSelectionLock = function() {
 
         if (typeof checkAllDone === 'function') checkAllDone();
 
-        // サーバー側も「検収済」に固定保存（重複送信・巻き戻し防止ロック付き）
+        // 操作時刻とリクエスト世代を記録し、古い通信や定期同期による巻き戻しを遮断
+        window.lastInspectActionTime = Date.now();
+        window.inspectReqGen = (window.inspectReqGen || 0) + 1;
+        var myGen = window.inspectReqGen;
+
         if (targetBarcode) {
           if (typeof inspectLockMap !== 'undefined') inspectLockMap[targetBarcode] = true;
           google.script.run.withSuccessHandler(function(list) {
             if (typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
-            if (typeof rebuildList === 'function') rebuildList(list);
+            // 自分が最新の通信である場合のみ一覧を再描画（1個目の遅延応答は無視）
+            if (myGen === window.inspectReqGen && typeof rebuildList === 'function') {
+              window.lastInspectActionTime = Date.now();
+              rebuildList(list);
+            }
           }).withFailureHandler(function() {
             if (typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
           }).markInspected(targetBarcode);
