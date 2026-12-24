@@ -494,15 +494,19 @@ function toggleInspect(b, el) {
 
   var tr = el.closest ? el.closest('tr') : null;
   var wasDone = (el.textContent.indexOf('検収済') !== -1);
+  var packTxt = '';
+  var rawWt = '';
+  if (tr && tr.cells.length >= 8) {
+    var clone = tr.cells.item(7).cloneNode(true);
+    var oldBadge = clone.querySelector('.list-ship-badge');
+    if (oldBadge) oldBadge.parentNode.removeChild(oldBadge);
+    packTxt = clone.textContent.trim();
+    var wtNode = tr.cells.item(5).firstChild;
+    rawWt = (wtNode ? wtNode.textContent : tr.cells.item(5).textContent).replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
+  }
+
   if (wasDone) {
     var destTxt = (tr && tr.cells.length >= 3) ? tr.cells.item(2).textContent.trim() : '';
-    var packTxt = '';
-    if (tr && tr.cells.length >= 8) {
-      var clone = tr.cells.item(7).cloneNode(true);
-      var oldBadge = clone.querySelector('.list-ship-badge');
-      if (oldBadge) oldBadge.parentNode.removeChild(oldBadge);
-      packTxt = clone.textContent.trim();
-    }
     var targetLabel = (destTxt || packTxt)
       ? ('「' + [destTxt, packTxt].filter(Boolean).join(' / ') + '」')
       : ('バーコード「' + codeKey + '」');
@@ -510,16 +514,22 @@ function toggleInspect(b, el) {
       return;
     }
     if (tr && window.voiceDoneKeys && typeof makeVoiceDoneKey === 'function') {
-      var wtNode = tr.cells.item(5).firstChild;
-      var rawWt = (wtNode ? wtNode.textContent : tr.cells.item(5).textContent).replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
       var unlockKey = makeVoiceDoneKey(codeKey, packTxt, rawWt);
       delete window.voiceDoneKeys[unlockKey];
     }
-    window.lastInspectActionTime = Date.now();
+  } else {
+    if (tr && typeof makeVoiceDoneKey === 'function') {
+      window.voiceDoneKeys = window.voiceDoneKeys || {};
+      var lockKey = makeVoiceDoneKey(codeKey, packTxt, rawWt);
+      window.voiceDoneKeys[lockKey] = true;
+    }
   }
 
-  inspectLockMap[codeKey] = true;
+  window.lastInspectActionTime = Date.now();
   var nextDone = !wasDone;
+  var nextStateStr = nextDone ? '検収済' : '';
+  var rowLockKey = codeKey + '|' + packTxt + '|' + rawWt;
+  inspectLockMap[rowLockKey] = true;
 
   el.className = nextDone ? 'btn-inspected' : 'btn-uninspected';
   el.textContent = nextDone ? '✅ 検収済' : '未検収';
@@ -530,32 +540,17 @@ function toggleInspect(b, el) {
   if (typeof checkAllDone === 'function') checkAllDone();
 
   var unlockTimer = setTimeout(function() {
-    delete inspectLockMap[codeKey];
-  }, 4000);
+    delete inspectLockMap[rowLockKey];
+  }, 6000);
 
-  google.script.run.withSuccessHandler(function(list) {
+  google.script.run.withSuccessHandler(function() {
     clearTimeout(unlockTimer);
-    delete inspectLockMap[codeKey];
-    if (Array.isArray(list)) {
-      var target = codeKey.replace(/[^0-9a-zA-Z]/g, '').toUpperCase().replace(/^0+/, '');
-      for (var i = 0; i < list.length; i++) {
-        var code = String(list[i].barcode || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase().replace(/^0+/, '');
-        if (code === target) {
-          var ok = (list[i].inspected === '検収済');
-          el.className = ok ? 'btn-inspected' : 'btn-uninspected';
-          el.textContent = ok ? '✅ 検収済' : '未検収';
-          if (tr) {
-            if (ok) tr.classList.add('inspected-row');
-            else tr.classList.remove('inspected-row');
-          }
-          break;
-        }
-      }
-    }
+    delete inspectLockMap[rowLockKey];
+    window.lastInspectActionTime = Date.now();
     if (typeof checkAllDone === 'function') checkAllDone();
   }).withFailureHandler(function(e) {
     clearTimeout(unlockTimer);
-    delete inspectLockMap[codeKey];
+    delete inspectLockMap[rowLockKey];
     alert('通信エラー: ' + e.message);
     el.className = wasDone ? 'btn-inspected' : 'btn-uninspected';
     el.textContent = wasDone ? '✅ 検収済' : '未検収';
@@ -564,7 +559,7 @@ function toggleInspect(b, el) {
       else tr.classList.remove('inspected-row');
     }
     if (typeof checkAllDone === 'function') checkAllDone();
-  }).toggleInspect(b);
+  }).toggleInspect(b, packTxt, rawWt, nextStateStr);
 }
 function makeVoiceDoneKey(bc, pk, wt) {
   var b = String(bc || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase().replace(/^0+/, '');
