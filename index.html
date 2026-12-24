@@ -1796,7 +1796,7 @@ function calcCompute(){
     return list;
   }
 
-  // 指定行から下に向かって、車番が入っている行に〇△□☆を順番通りに自動割り当て＆シート保存
+  // 指定行から下に向かって、車番が入っている行（または既に記号が入っている行）に〇△□☆を順番通りに自動割り当て＆シート保存
   function propagateMarksFrom(startIndex, selectedMark){
     var items = getOrderedShipRowsInfo();
     if(startIndex < 0 || startIndex >= items.length) return;
@@ -1818,12 +1818,11 @@ function calcCompute(){
     var step = 1;
     for(var j = startIndex + 1; j < items.length; j++){
       var it = items[j];
-      if(it.hasCar){
+      var curMark = window.getShipRowMarkValue(it.tr);
+      if(it.hasCar || curMark !== ''){
         var nextMark = cycleMarks[(baseIdx + step) % cycleMarks.length];
         window.setShipRowMarkValue(it.tr, nextMark);
         step++;
-      } else {
-        window.setShipRowMarkValue(it.tr, '');
       }
     }
     if(typeof scheduleShipSave === 'function') scheduleShipSave();
@@ -1831,7 +1830,7 @@ function calcCompute(){
 
   var prevCarStateMap = {};
 
-  // 車番が新しく入力された行を検知して自動更新（仮打ち・選択済みの記号は車番を書き換えても消さない）
+  // 車番が新しく入力された行を検知して自動更新（1行目や直前未設定なら「〇」から開始、仮打ち済みの記号は車番書き換えでも保持）
   function syncAutoMarksWithCarNumbers(){
     var items = getOrderedShipRowsInfo();
     var changed = false;
@@ -1845,22 +1844,19 @@ function calcCompute(){
         continue;
       }
 
-      // 車番が「空欄 → 入力済」に変わった瞬間、まだ記号が未設定の行だけ1つ上の記号の次を自動セット
-      if(!wasCarFilled && saved === '' && i > 0){
+      if(!wasCarFilled && saved === ''){
         var prevMark = '';
         for(var p = i - 1; p >= 0; p--){
           var cand = window.getShipRowMarkValue(items[p].tr);
-          if(cand !== '' || items[p].hasCar){
+          if(cand !== ''){
             prevMark = cand;
             break;
           }
         }
         var pIdx = cycleMarks.indexOf(prevMark);
-        if(pIdx !== -1){
-          var autoMark = cycleMarks[(pIdx + 1) % cycleMarks.length];
-          window.setShipRowMarkValue(it.tr, autoMark);
-          changed = true;
-        }
+        var autoMark = (pIdx !== -1) ? cycleMarks[(pIdx + 1) % cycleMarks.length] : cycleMarks[0];
+        window.setShipRowMarkValue(it.tr, autoMark);
+        changed = true;
       }
       prevCarStateMap[it.noStr] = true;
     }
@@ -8935,8 +8931,13 @@ window.syncShipSelectionLock = function() {
 
     var norm = normalizeSpSpeech(rawSpeech);
 
+    // 音声認識の誤変換（「しゃばん」「車両番号」「社番」「車版」「番」など）を統一
+    var unifiedSpeech = norm
+      .replace(/(?:車両番号|しゃりょうばんごう|車番|しゃばん|社番|車版|斜板)/g, '車番')
+      .replace(/^([0-9]+|トラックス|とらっくす|ひさつ|ヒサツ|久津)$/, '車番$1');
+
     // 1. 「車番○○の重量」→ 該当車番の製品選択モーダルへ自動移動
-    var weightReqMatch = norm.match(/(?:車番|しゃばん)\s*(.+?)\s*の\s*(?:重量|じゅうりょう)/);
+    var weightReqMatch = unifiedSpeech.match(/車番\s*(.+?)\s*の\s*(?:重量|じゅうりょう)/);
     if (weightReqMatch) {
       if (autoOpenSpTimer) {
         clearTimeout(autoOpenSpTimer);
@@ -8972,12 +8973,12 @@ window.syncShipSelectionLock = function() {
       return;
     }
 
-    // 2. 「車番○○」（連続発話含む）→ 上から順番に車番入力
-    var carTokens = norm.split(/(?=車番|しゃばん)/);
+    // 2. 「車番○○」（連続発話・数字のみ発話含む）→ 上から順番に車番入力
+    var carTokens = unifiedSpeech.split(/(?=車番)/);
     var parsedCars = [];
     for (var c = 0; c < carTokens.length; c++) {
       var tk = carTokens[c].trim();
-      var m = tk.match(/^(?:車番|しゃばん)\s*(.+)$/);
+      var m = tk.match(/^車番\s*(.+)$/);
       if (m && m[1]) {
         var resolved = resolveCarAlias(m[1]);
         if (resolved) parsedCars.push(resolved);
