@@ -3688,10 +3688,10 @@ function getTodayStr(){
 
 var dailyReportsCache = new Array();
 var currentDrDayIndex = 1;
-var drColLetters = ['', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'];
 
 function getDrColLetter(dayIdx){
-  return drColLetters[dayIdx] || (dayIdx + 1) + '列目';
+  var startRow = 1 + (Number(dayIdx) - 1) * 18;
+  return 'B' + startRow + '〜';
 }
 
 function createEmptyDrObj(dayIdx, defaultDate){
@@ -3743,9 +3743,9 @@ function writeObjToDrForm(d){
   document.getElementById('dr-inspector').value = d.inspector || '';
   document.getElementById('dr-memo').value = d.memo || '';
   var st = document.getElementById('dr-status');
-  var colName = getDrColLetter(d.dayIndex) + '列';
+  var cellLabel = getDrColLetter(d.dayIndex);
   if(st){
-    st.textContent = d.updatedAt ? (d.dayIndex + '日目(' + colName + ') 保存済：' + d.updatedAt) : (d.dayIndex + '日目(' + colName + ') 未保存');
+    st.textContent = d.updatedAt ? (d.dayIndex + '日目(' + cellLabel + ') 保存済：' + d.updatedAt) : (d.dayIndex + '日目(' + cellLabel + ') 未保存');
   }
 }
 
@@ -3764,7 +3764,7 @@ function renderDrDayTabs(){
     var isCur = (idx === Number(currentDrDayIndex));
     btn.dataset.day = String(idx);
     btn.dataset.active = isCur ? '1' : '0';
-    btn.textContent = idx + '日目(' + getDrColLetter(idx) + '列)';
+    btn.textContent = idx + '日目(' + getDrColLetter(idx) + ')';
     btn.style.cssText = 'padding:6px 10px;border-radius:6px;font-size:12px;font-weight:bold;cursor:pointer;border:1px solid ' + (isCur ? '#1a73e8' : '#ccc') + ';background:' + (isCur ? '#1a73e8' : '#f1f3f4') + ';color:' + (isCur ? '#fff' : '#333');
     (function(targetIdx){
       btn.onclick = function(){ switchDailyReportDay(targetIdx); };
@@ -3784,8 +3784,8 @@ function renderDrDayTabs(){
 function deleteCurrentDailyReportDay(){
   var targetDay = Number(currentDrDayIndex);
   if(targetDay < 2) return;
-  var colName = getDrColLetter(targetDay) + '列';
-  if(!confirm(targetDay + '日目（' + colName + '）の作業日報を削除しますか？')) return;
+  var cellLabel = getDrColLetter(targetDay);
+  if(!confirm(targetDay + '日目（' + cellLabel + '）の作業日報を削除しますか？')) return;
 
   var targetItem = null;
   var nextCache = [];
@@ -3958,11 +3958,11 @@ function submitDailyReport(){
 
   var payload = readDrFormToObj(targetDay);
   payload.dayIndex = targetDay;
-  var colName = getDrColLetter(targetDay) + '列';
+  var cellLabel = getDrColLetter(targetDay);
 
   btn.disabled = true;
   btn.textContent = '保存中...';
-  st.textContent = '💾 ' + targetDay + '日目（' + colName + '）を保存中...';
+  st.textContent = '💾 ' + targetDay + '日目（' + cellLabel + '）を保存中...';
 
   google.script.run.withSuccessHandler(function(savedMsg){
     btn.disabled = false;
@@ -5117,7 +5117,7 @@ document.addEventListener('DOMContentLoaded', function(){
   }, true);
 })();
 
-// 古い submitDailyReport が残っていても完全に上書きして C列・D列へ保存させる処理
+// 古い submitDailyReport が残っていても完全に上書きして B19〜・B37〜へ保存させる処理
 window.submitDailyReport = function(){
   var btn = document.getElementById('dr-save-btn');
   var st = document.getElementById('dr-status');
@@ -5128,11 +5128,11 @@ window.submitDailyReport = function(){
 
   var payload = readDrFormToObj(targetDay);
   payload.dayIndex = targetDay;
-  var colName = getDrColLetter(targetDay) + '列';
+  var cellLabel = getDrColLetter(targetDay);
 
   btn.disabled = true;
   btn.textContent = '保存中...';
-  st.textContent = '💾 ' + targetDay + '日目（' + colName + '）を保存中...';
+  st.textContent = '💾 ' + targetDay + '日目（' + cellLabel + '）を保存中...';
 
   google.script.run.withSuccessHandler(function(savedMsg){
     btn.disabled = false;
