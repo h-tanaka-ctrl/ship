@@ -8089,18 +8089,52 @@ window.syncShipSelectionLock = function() {
     return intVal + 'キロ';
   }
 
+  function parseJapaneseNumToken(str) {
+    var s = normalizeSpeechHalfWidth(str).replace(/,/g, '').replace(/．/g, '.').replace(/\s+/g, '');
+    if (!s) return NaN;
+    if (/^\d+(?:\.\d+)?$/.test(s)) return parseFloat(s);
+    var total = 0;
+    var cur = 0;
+    var hasDigit = false;
+    var units = { '千': 1000, '百': 100, '十': 10 };
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (ch >= '0' && ch <= '9') {
+        cur = cur * 10 + parseInt(ch, 10);
+        hasDigit = true;
+      } else if (units[ch]) {
+        total += (hasDigit ? cur : 1) * units[ch];
+        cur = 0;
+        hasDigit = false;
+      }
+    }
+    return total + cur;
+  }
+
   function extractWeightNumberFromSpeech(transcript) {
     var s = normalizeSpeechHalfWidth(transcript).replace(/,/g, '').replace(/．/g, '.').replace(/\s+/g, '');
-    var tonMatch = s.match(/(\d+)(?:トン|とん|t|T|㌧)(\d+)?/);
+    var tonMatch = s.match(/([0-9千百十]+)(?:トン|とん|t|T|㌧)([0-9千百十]+)?/);
     if (tonMatch) {
-      var tons = parseInt(tonMatch[1], 10);
-      var kgPart = tonMatch[2] ? parseInt(tonMatch[2], 10) : 0;
+      var tons = parseJapaneseNumToken(tonMatch[1]);
+      var kgPart = tonMatch[2] ? parseJapaneseNumToken(tonMatch[2]) : 0;
       if (!isNaN(tons)) {
         return String(tons * 1000 + (isNaN(kgPart) ? 0 : kgPart));
       }
     }
     var m = s.match(/(\d+(?:\.\d+)?)/);
-    return m ? m[1] : '';
+    if (m) return m[1];
+    var jpVal = parseJapaneseNumToken(s);
+    return (!isNaN(jpVal) && jpVal > 0) ? String(jpVal) : '';
+  }
+
+  function isWeightMatched(rowWtStr, spokenWtStr) {
+    var rNum = parseFloat(rowWtStr);
+    var sNum = parseFloat(spokenWtStr);
+    if (isNaN(rNum) || isNaN(sNum)) return rowWtStr === spokenWtStr;
+    if (Math.abs(rNum - sNum) < 0.001) return true;
+    if (Math.abs(rNum * 1000 - sNum) < 0.5) return true;
+    if (Math.abs(rNum - sNum * 1000) < 0.5) return true;
+    return false;
   }
 
   function getRowPureWeight(tr) {
@@ -8167,16 +8201,27 @@ window.syncShipSelectionLock = function() {
       if (!spokenWt) return;
 
       var matchedTr = null;
-      var spokenNum = parseFloat(spokenWt);
+      var listRowsNow = document.getElementById('list') ? document.getElementById('list').rows : [];
 
       for (var d = 0; d < pendingDupList.length; d++) {
         var candTr = pendingDupList[d];
-        if (!candTr || !candTr.parentNode) continue;
-        if (candTr.cells[0].textContent.indexOf('検収済') !== -1) continue;
-        var rowWt = getRowPureWeight(candTr);
+        if (!candTr) continue;
+        var candCode = (candTr.dataset.code || '').trim();
+        var liveTr = (candTr.parentNode) ? candTr : null;
+        if (!liveTr && candCode) {
+          for (var lr = 0; lr < listRowsNow.length; lr++) {
+            if ((listRowsNow[lr].dataset.code || '').trim() === candCode) {
+              liveTr = listRowsNow[lr];
+              break;
+            }
+          }
+        }
+        if (!liveTr || liveTr.cells.length < 6) continue;
+        if (liveTr.cells[0].textContent.indexOf('検収済') !== -1) continue;
+        var rowWt = getRowPureWeight(liveTr);
         if (!rowWt) continue;
-        if (rowWt === spokenWt || (!isNaN(spokenNum) && parseFloat(rowWt) === spokenNum)) {
-          matchedTr = candTr;
+        if (isWeightMatched(rowWt, spokenWt)) {
+          matchedTr = liveTr;
           break;
         }
       }
@@ -8198,10 +8243,10 @@ window.syncShipSelectionLock = function() {
         }
 
         var btnDup = matchedTr.cells[0].querySelector('button');
-        if (targetBarcode && typeof window.toggleInspect === 'function') {
-          window.toggleInspect(targetBarcode, btnDup);
-        } else if (btnDup) {
-          btnDup.click();
+        if (btnDup) {
+          btnDup.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        } else if (targetBarcode && typeof window.toggleInspect === 'function') {
+          window.toggleInspect(targetBarcode, null);
         }
 
         speakText(confirmMsg, 1);
