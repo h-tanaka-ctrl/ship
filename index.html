@@ -8276,7 +8276,11 @@ window.syncShipSelectionLock = function() {
         var dupDestName = (dupDestStrong ? dupDestStrong.textContent : matchedTr.cells[2].textContent).trim();
         var dupVoiceDest = (matchedTr.dataset.voicedest || '').trim() || dupDestName;
         var dupPitNum = matchedTr.cells[6].textContent.replace(/番+$/g, '').trim();
-        var confirmMsg = dupVoiceDest + '、ピット ' + (dupPitNum ? dupPitNum + '番' : 'なし');
+        var dupFlags = [];
+        if ((matchedTr.dataset.bflag || '').trim()) dupFlags.push('バーコード');
+        if ((matchedTr.dataset.oil || '').trim()) dupFlags.push('ザム');
+        var dupFlagSpeech = dupFlags.length > 0 ? ('、' + dupFlags.join('、')) : '';
+        var confirmMsg = dupVoiceDest + '、ピット ' + (dupPitNum ? dupPitNum + '番' : 'なし') + dupFlagSpeech;
 
         if (statusBanner) {
           statusBanner.textContent = '✅ 確定：' + doneCode4 + '（' + doneWtSpeech + '）→ ' + confirmMsg;
@@ -8424,7 +8428,11 @@ window.syncShipSelectionLock = function() {
       if (oldSingleBadge) oldSingleBadge.parentNode.removeChild(oldSingleBadge);
       var singlePackNo = singlePackClone.textContent.trim();
 
-      var announceText = voiceDestName + '、ピット ' + (pitNum ? pitNum + '番' : 'なし');
+      var singleFlags = [];
+      if ((targetTr.dataset.bflag || '').trim()) singleFlags.push('バーコード');
+      if ((targetTr.dataset.oil || '').trim()) singleFlags.push('ザム');
+      var singleFlagSpeech = singleFlags.length > 0 ? ('、' + singleFlags.join('、')) : '';
+      var announceText = voiceDestName + '、ピット ' + (pitNum ? pitNum + '番' : 'なし') + singleFlagSpeech;
 
       if (statusBanner) {
         statusBanner.textContent = '✅ 一致：' + code4 + ' → ' + announceText + '（2回読み上げ＆検収実行）';
