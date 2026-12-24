@@ -7309,12 +7309,19 @@ document.addEventListener('DOMContentLoaded', function() {
       .replace(/^0+/, '');
   }
 
+  function makeExactRowKey(bc, pk, wt) {
+    var b = normSyncCode(bc);
+    var p = normSyncCode(pk);
+    var w = String(wt || '').replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
+    return b + '|' + p + '|' + w;
+  }
+
   function applyRealtimeProducts(list) {
     if (!Array.isArray(list)) return;
-    if (window.lastInspectActionTime && (Date.now() - window.lastInspectActionTime < 6000)) return;
+    if (window.lastInspectActionTime && (Date.now() - window.lastInspectActionTime < 2500)) return;
     var sigParts = [];
     for (var i = 0; i < list.length; i++) {
-      sigParts.push((list[i].barcode || '') + ':' + (list[i].inspected || ''));
+      sigParts.push((list[i].barcode || '') + ':' + (list[i].packNo || '') + ':' + (list[i].weight || '') + ':' + (list[i].inspected || ''));
     }
     var sig = sigParts.join('|');
     if (sig === lastProductSig) return;
@@ -7323,10 +7330,16 @@ document.addEventListener('DOMContentLoaded', function() {
     var tb = document.getElementById('list');
     if (!tb) return;
 
-    var stateMap = {};
+    var exactMap = {};
+    var codeMap = {};
     for (var j = 0; j < list.length; j++) {
-      var k = normSyncCode(list[j].barcode);
-      if (k) stateMap[k] = (list[j].inspected === '検収済');
+      var itemDone = (list[j].inspected === '検収済');
+      var exKey = makeExactRowKey(list[j].barcode, list[j].packNo, list[j].weight);
+      if (exKey) exactMap[exKey] = itemDone;
+      var cKey = normSyncCode(list[j].barcode);
+      if (cKey) {
+        codeMap[cKey] = codeMap[cKey] || itemDone;
+      }
     }
 
     var changed = false;
@@ -7341,18 +7354,30 @@ document.addEventListener('DOMContentLoaded', function() {
       var codeKey = normSyncCode(rawBc);
       var trimCode = String(rawBc || '').trim();
 
-      if (typeof inspectLockMap !== 'undefined' && inspectLockMap[trimCode]) {
+      var rowPkClone = tr.cells.item(7).cloneNode(true);
+      var rowOldBadge = rowPkClone.querySelector('.list-ship-badge');
+      if (rowOldBadge) rowOldBadge.parentNode.removeChild(rowOldBadge);
+      var trimPack = rowPkClone.textContent.trim();
+
+      var wtNode = tr.cells.item(5).firstChild;
+      var trimWt = (wtNode ? wtNode.textContent : tr.cells.item(5).textContent).replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
+
+      var rowLockKey = trimCode + '|' + trimPack + '|' + trimWt;
+      if (typeof inspectLockMap !== 'undefined' && (inspectLockMap[trimCode] || inspectLockMap[rowLockKey])) {
         continue;
       }
 
-      if (Object.prototype.hasOwnProperty.call(stateMap, codeKey)) {
-        var wantDone = !!stateMap[codeKey];
-        var rowPkClone = tr.cells.item(7).cloneNode(true);
-        var rowOldBadge = rowPkClone.querySelector('.list-ship-badge');
-        if (rowOldBadge) rowOldBadge.parentNode.removeChild(rowOldBadge);
-        var rowKeyId = makeVoiceDoneKey(rawBc, rowPkClone.textContent.trim(), getRowPureWeight(tr));
-        if (window.voiceDoneKeys && window.voiceDoneKeys[rowKeyId]) {
-          wantDone = true;
+      var exactKey = makeExactRowKey(rawBc, trimPack, trimWt);
+      var hasExact = Object.prototype.hasOwnProperty.call(exactMap, exactKey);
+      var hasCode = Object.prototype.hasOwnProperty.call(codeMap, codeKey);
+
+      if (hasExact || hasCode) {
+        var wantDone = hasExact ? !!exactMap[exactKey] : !!codeMap[codeKey];
+        if (typeof makeVoiceDoneKey === 'function') {
+          var vKeyId = makeVoiceDoneKey(rawBc, trimPack, trimWt);
+          if (window.voiceDoneKeys && window.voiceDoneKeys[vKeyId]) {
+            wantDone = true;
+          }
         }
         var btn = tr.cells.item(0).querySelector('button');
         var curDone = btn ? (btn.textContent.indexOf('検収済') !== -1) : false;
