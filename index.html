@@ -8386,6 +8386,15 @@ window.syncShipSelectionLock = function() {
       var destName = (destStrong ? destStrong.textContent : targetTr.cells[2].textContent).trim();
       var voiceDestName = (targetTr.dataset.voicedest || '').trim() || destName;
       var pitNum = targetTr.cells[6].textContent.replace(/番+$/g, '').trim();
+      var singleWt = getRowPureWeight(targetTr);
+
+      var rawSingleCode = targetTr.cells[1].firstChild ? targetTr.cells[1].firstChild.textContent : targetTr.cells[1].textContent;
+      var singleBarcode = String(targetTr.dataset.code || rawSingleCode || '').trim();
+
+      var singlePackClone = targetTr.cells[7].cloneNode(true);
+      var oldSingleBadge = singlePackClone.querySelector('.list-ship-badge');
+      if (oldSingleBadge) oldSingleBadge.parentNode.removeChild(oldSingleBadge);
+      var singlePackNo = singlePackClone.textContent.trim();
 
       var announceText = voiceDestName + '、ピット ' + (pitNum ? pitNum + '番' : 'なし');
 
@@ -8395,15 +8404,54 @@ window.syncShipSelectionLock = function() {
         statusBanner.style.color = '#1e8e3e';
       }
 
-      var flt = document.getElementById('filter');
-      if (flt) {
-        flt.value = code4;
-        if (typeof flt.oninput === 'function') flt.oninput();
-      }
-
+      // 画面上のボタンと行を確実に「検収済」へ固定
       var btn = targetTr.cells[0].querySelector('button');
       if (btn) {
-        btn.click();
+        btn.className = 'btn-inspected';
+        btn.textContent = '✅ 検収済';
+      }
+      targetTr.classList.add('inspected-row');
+
+      // 検索欄と赤枠をクリアして初期状態に戻す
+      var flt = document.getElementById('filter');
+      if (flt && flt.value !== '') {
+        flt.value = '';
+        if (typeof flt.oninput === 'function') flt.oninput();
+      }
+      var redsSingle = document.querySelectorAll('.search-inspected-red');
+      for (var rs = 0; rs < redsSingle.length; rs++) {
+        redsSingle[rs].classList.remove('search-inspected-red');
+      }
+
+      if (typeof checkAllDone === 'function') checkAllDone();
+
+      // 直近確定リストに保持（1件目・2件目どちらも消えないよう保護）
+      window.voiceConfirmedPacks = window.voiceConfirmedPacks || {};
+      if (singlePackNo) window.voiceConfirmedPacks[singlePackNo] = Date.now();
+
+      window.lastInspectActionTime = Date.now();
+      window.inspectReqGen = (window.inspectReqGen || 0) + 1;
+      var singleGen = window.inspectReqGen;
+
+      if (singleBarcode || singlePackNo) {
+        if (singleBarcode && typeof inspectLockMap !== 'undefined') inspectLockMap[singleBarcode] = true;
+        google.script.run.withSuccessHandler(function(list) {
+          if (singleBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[singleBarcode];
+          if (Array.isArray(list) && window.voiceConfirmedPacks) {
+            for (var k = 0; k < list.length; k++) {
+              var pk = String(list[k].packNo || '').trim();
+              if (pk && window.voiceConfirmedPacks[pk] && (Date.now() - window.voiceConfirmedPacks[pk] < 15000)) {
+                list[k].inspected = '検収済';
+              }
+            }
+          }
+          if (singleGen === window.inspectReqGen && typeof rebuildList === 'function') {
+            window.lastInspectActionTime = Date.now();
+            rebuildList(list);
+          }
+        }).withFailureHandler(function() {
+          if (singleBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[singleBarcode];
+        }).markInspected(singleBarcode, singlePackNo, singleWt);
       }
 
       speakText(announceText, 2);
