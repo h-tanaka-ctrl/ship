@@ -509,6 +509,13 @@ function toggleInspect(b, el) {
     if (!confirm(targetLabel + ' を「未検収」に戻しますか？')) {
       return;
     }
+    if (tr && window.voiceDoneKeys && typeof makeVoiceDoneKey === 'function') {
+      var wtNode = tr.cells.item(5).firstChild;
+      var rawWt = (wtNode ? wtNode.textContent : tr.cells.item(5).textContent).replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
+      var unlockKey = makeVoiceDoneKey(codeKey, packTxt, rawWt);
+      delete window.voiceDoneKeys[unlockKey];
+    }
+    window.lastInspectActionTime = Date.now();
   }
 
   inspectLockMap[codeKey] = true;
