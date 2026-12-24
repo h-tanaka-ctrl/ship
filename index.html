@@ -7954,7 +7954,7 @@ window.syncShipSelectionLock = function() {
   var isSpeaking = false;
   var wakeLock = null;
   var sharedAudioCtx = null;
-  var pendingDupList = null;
+  var pendingDupCandidates = null;
   var pendingDupCode4 = '';
 
   function requestWakeLock() {
@@ -8150,7 +8150,7 @@ window.syncShipSelectionLock = function() {
     var cleanCmd = String(rawSpeech || '').replace(/\s+/g, '').toLowerCase();
 
     if (cleanCmd === 'オン' || cleanCmd === 'おん' || cleanCmd === 'on' || cleanCmd === '音声オン' || cleanCmd === '開始') {
-      pendingDupList = null;
+      pendingDupCandidates = null;
       pendingDupCode4 = '';
       if (!isVoiceActive) {
         isVoiceActive = true;
@@ -8161,7 +8161,7 @@ window.syncShipSelectionLock = function() {
     }
 
     if (cleanCmd === 'オフ' || cleanCmd === 'おふ' || cleanCmd === 'off' || cleanCmd === '音声オフ' || cleanCmd === '停止') {
-      pendingDupList = null;
+      pendingDupCandidates = null;
       pendingDupCode4 = '';
       if (isVoiceActive) {
         isVoiceActive = false;
@@ -8179,8 +8179,8 @@ window.syncShipSelectionLock = function() {
     }
 
     if (cleanCmd === 'キャンセル' || cleanCmd === '取消' || cleanCmd === 'リセット' || cleanCmd === '戻る') {
-      if (pendingDupList) {
-        pendingDupList = null;
+      if (pendingDupCandidates) {
+        pendingDupCandidates = null;
         pendingDupCode4 = '';
         if (statusBanner) {
           statusBanner.textContent = '🎤 重複選択をキャンセルしました。下4桁を話してください';
@@ -8192,7 +8192,7 @@ window.syncShipSelectionLock = function() {
       }
     }
 
-    if (pendingDupList && pendingDupList.length >= 2) {
+    if (pendingDupCandidates && pendingDupCandidates.length >= 2) {
       var spokenWt = extractWeightNumberFromSpeech(rawSpeech);
       var spokenSpeechLabel = spokenWt ? formatWeightForSpeech(spokenWt) : 'なし';
       if (statusBanner) {
@@ -8200,65 +8200,61 @@ window.syncShipSelectionLock = function() {
       }
       if (!spokenWt) return;
 
-      var matchedTr = null;
-      var listRowsNow = document.getElementById('list') ? document.getElementById('list').rows : [];
-
-      for (var d = 0; d < pendingDupList.length; d++) {
-        var candTr = pendingDupList[d];
-        if (!candTr) continue;
-        var candCode = (candTr.dataset.code || '').trim();
-        var liveTr = (candTr.parentNode) ? candTr : null;
-        if (!liveTr && candCode) {
-          for (var lr = 0; lr < listRowsNow.length; lr++) {
-            if ((listRowsNow[lr].dataset.code || '').trim() === candCode) {
-              liveTr = listRowsNow[lr];
-              break;
-            }
-          }
-        }
-        if (!liveTr || liveTr.cells.length < 6) continue;
-        if (liveTr.cells[0].textContent.indexOf('検収済') !== -1) continue;
-        var rowWt = getRowPureWeight(liveTr);
-        if (!rowWt) continue;
-        if (isWeightMatched(rowWt, spokenWt)) {
-          matchedTr = liveTr;
+      var matchedCand = null;
+      for (var d = 0; d < pendingDupCandidates.length; d++) {
+        var cand = pendingDupCandidates[d];
+        if (cand && isWeightMatched(cand.weight, spokenWt)) {
+          matchedCand = cand;
           break;
         }
       }
 
-      if (matchedTr) {
+      if (matchedCand) {
         var doneCode4 = pendingDupCode4;
-        var doneWt = getRowPureWeight(matchedTr);
-        var doneWtSpeech = formatWeightForSpeech(doneWt);
-        var bcCell = matchedTr.cells[1];
-        var rawBcText = matchedTr.dataset.code || (bcCell.firstChild ? bcCell.firstChild.textContent : bcCell.textContent);
-        var targetBarcode = String(rawBcText || '').trim();
-        pendingDupList = null;
+        var doneWtSpeech = formatWeightForSpeech(matchedCand.weight);
+        var targetBarcode = matchedCand.barcode;
+        pendingDupCandidates = null;
         pendingDupCode4 = '';
 
-        var confirmMsg = '下4桁 ' + doneCode4.split('').join(' ') + '、重量 ' + doneWtSpeech + ' を検収済みにしました';
-
-        if (statusBanner) {
-          statusBanner.textContent = '✅ 確定：' + doneCode4 + '（' + doneWtSpeech + '）を検収済みにしました';
-          statusBanner.style.background = '#e6f4ea';
-          statusBanner.style.color = '#1e8e3e';
+        var targetRow = null;
+        var allRows = document.getElementById('list') ? document.getElementById('list').rows : [];
+        for (var lr = 0; lr < allRows.length; lr++) {
+          var rTr = allRows[lr];
+          if (rTr.classList.contains('dest-group-row') || rTr.cells.length < 8) continue;
+          var rBc = String(rTr.dataset.code || (rTr.cells[1].firstChild ? rTr.cells[1].firstChild.textContent : rTr.cells[1].textContent) || '').trim();
+          if (targetBarcode && rBc === targetBarcode) {
+            targetRow = rTr;
+            break;
+          }
+          var pTd = rTr.cells[7];
+          var pCl = pTd.cloneNode(true);
+          var oBg = pCl.querySelector('.list-ship-badge');
+          if (oBg) oBg.parentNode.removeChild(oBg);
+          var p4 = pCl.textContent.replace(/[！-～]/g, function(c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/[^0-9a-zA-Z]/g, '').toUpperCase().slice(-4);
+          if (p4 === doneCode4 && isWeightMatched(getRowPureWeight(rTr), matchedCand.weight)) {
+            targetRow = rTr;
+            if (!targetBarcode) targetBarcode = rBc;
+            break;
+          }
         }
 
-        if (targetBarcode && typeof inspectLockMap !== 'undefined') {
-          inspectLockMap[targetBarcode] = true;
+        if (targetRow) {
+          var rowBtn = targetRow.cells[0].querySelector('button');
+          if (rowBtn) {
+            rowBtn.className = 'btn-inspected';
+            rowBtn.textContent = '✅ 検収済';
+          }
+          targetRow.classList.add('inspected-row');
+          targetRow.classList.add('search-inspected-red');
         }
-
-        var btnDup = matchedTr.cells[0].querySelector('button');
-        if (btnDup) {
-          btnDup.className = 'btn-inspected';
-          btnDup.textContent = '✅ 検収済';
-        }
-        matchedTr.classList.add('inspected-row');
         if (typeof checkAllDone === 'function') {
           checkAllDone();
         }
 
-        if (targetBarcode && typeof google !== 'undefined' && google.script && google.script.run) {
+        if (targetBarcode) {
+          if (typeof inspectLockMap !== 'undefined') {
+            inspectLockMap[targetBarcode] = true;
+          }
           google.script.run.withSuccessHandler(function(list) {
             if (typeof inspectLockMap !== 'undefined') {
               delete inspectLockMap[targetBarcode];
@@ -8270,19 +8266,22 @@ window.syncShipSelectionLock = function() {
             if (typeof inspectLockMap !== 'undefined') {
               delete inspectLockMap[targetBarcode];
             }
-            alert('スプレッドシート保存エラー: ' + err.message);
+            alert('スプレッドシート反映エラー: ' + err.message);
           }).markInspected(targetBarcode);
-        } else {
-          alert('バーコードが取得できないため保存できませんでした');
         }
 
+        var confirmMsg = '下4桁 ' + doneCode4.split('').join(' ') + '、重量 ' + doneWtSpeech + ' を検収済みにしました';
+        if (statusBanner) {
+          statusBanner.textContent = '✅ 確定：' + doneCode4 + '（' + doneWtSpeech + '）を検収済みにしました';
+          statusBanner.style.background = '#e6f4ea';
+          statusBanner.style.color = '#1e8e3e';
+        }
         speakText(confirmMsg, 1);
         return;
       } else {
         var retryWeights = [];
-        for (var r = 0; r < pendingDupList.length; r++) {
-          var wStr = getRowPureWeight(pendingDupList[r]);
-          if (wStr) retryWeights.push(formatWeightForSpeech(wStr));
+        for (var r = 0; r < pendingDupCandidates.length; r++) {
+          retryWeights.push(formatWeightForSpeech(pendingDupCandidates[r].weight));
         }
         if (statusBanner) {
           statusBanner.textContent = '⚠️ 重量不一致（' + spokenSpeechLabel + '）：候補は ' + retryWeights.join('、') + ' です';
@@ -8332,14 +8331,17 @@ window.syncShipSelectionLock = function() {
     }
 
     if (uninspectedHits.length >= 2) {
-      pendingDupList = uninspectedHits;
-      pendingDupCode4 = code4;
-
+      var cands = [];
       var weightList = [];
       for (var w = 0; w < uninspectedHits.length; w++) {
-        var wtVal = getRowPureWeight(uninspectedHits[w]);
-        if (wtVal) weightList.push(formatWeightForSpeech(wtVal));
+        var hTr = uninspectedHits[w];
+        var hBc = String(hTr.dataset.code || (hTr.cells[1].firstChild ? hTr.cells[1].firstChild.textContent : hTr.cells[1].textContent) || '').trim();
+        var hWt = getRowPureWeight(hTr);
+        cands.push({ barcode: hBc, weight: hWt });
+        if (hWt) weightList.push(formatWeightForSpeech(hWt));
       }
+      pendingDupCandidates = cands;
+      pendingDupCode4 = code4;
 
       var flt = document.getElementById('filter');
       if (flt) {
