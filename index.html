@@ -559,11 +559,18 @@ function toggleInspect(b, el) {
     if (typeof checkAllDone === 'function') checkAllDone();
   }).toggleInspect(b);
 }
+function makeVoiceDoneKey(bc, pk, wt) {
+  var b = String(bc || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase().replace(/^0+/, '');
+  var p = String(pk || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
+  var w = String(wt || '').replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
+  return b + '|' + p + '|' + w;
+}
+
 function rebuildList(list){
   var d=list||new Array(),tb=document.getElementById('list');tb.innerHTML='';
   document.getElementById('cnt').textContent=d.length;
   d.forEach(function(p){
-    var keyId = String(p.barcode || '') + '|' + String(p.packNo || '') + '|' + String(p.weight || '').replace(/,/g, '').trim();
+    var keyId = makeVoiceDoneKey(p.barcode, p.packNo, p.weight);
     if (window.voiceDoneKeys && window.voiceDoneKeys[keyId]) {
       p.inspected = '検収済';
     }
@@ -8278,7 +8285,7 @@ window.syncShipSelectionLock = function() {
 
         // 確定した製品キーを永続記録し、再描画で絶対に「未検収」へ戻らないよう固定
         window.voiceDoneKeys = window.voiceDoneKeys || {};
-        var doneKeyId = targetBarcode + '|' + targetPackNo + '|' + String(doneWt || '').replace(/,/g, '').trim();
+        var doneKeyId = makeVoiceDoneKey(targetBarcode, targetPackNo, doneWt);
         window.voiceDoneKeys[doneKeyId] = true;
 
         window.lastInspectActionTime = Date.now();
@@ -8425,7 +8432,7 @@ window.syncShipSelectionLock = function() {
 
       // 確定した製品キーを永続記録し、再描画で絶対に「未検収」へ戻らないよう固定
       window.voiceDoneKeys = window.voiceDoneKeys || {};
-      var singleKeyId = singleBarcode + '|' + singlePackNo + '|' + String(singleWt || '').replace(/,/g, '').trim();
+      var singleKeyId = makeVoiceDoneKey(singleBarcode, singlePackNo, singleWt);
       window.voiceDoneKeys[singleKeyId] = true;
 
       window.lastInspectActionTime = Date.now();
