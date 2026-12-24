@@ -8185,6 +8185,7 @@ window.syncShipSelectionLock = function() {
         var doneCode4 = pendingDupCode4;
         var doneWt = getRowPureWeight(matchedTr);
         var doneWtSpeech = formatWeightForSpeech(doneWt);
+        var targetBarcode = (matchedTr.dataset.code || matchedTr.cells[1].textContent || '').trim();
         pendingDupList = null;
         pendingDupCode4 = '';
 
@@ -8197,7 +8198,9 @@ window.syncShipSelectionLock = function() {
         }
 
         var btnDup = matchedTr.cells[0].querySelector('button');
-        if (btnDup) {
+        if (targetBarcode && typeof window.toggleInspect === 'function') {
+          window.toggleInspect(targetBarcode, btnDup);
+        } else if (btnDup) {
           btnDup.click();
         }
 
