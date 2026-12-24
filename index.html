@@ -8033,33 +8033,37 @@ window.syncShipSelectionLock = function() {
     }, 750);
   }
 
+  var speakSessionId = 0;
+  var lastSpokenCleanText = '';
+
+  function stopCurrentSpeech() {
+    speakSessionId++;
+    isSpeaking = false;
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) {}
+    }
+  }
+
   function speakText(text, times, onEndCallback) {
     if (!('speechSynthesis' in window)) {
       if (onEndCallback) onEndCallback();
       return;
     }
-    window.speechSynthesis.cancel();
+    stopCurrentSpeech();
+    var mySession = speakSessionId;
     isSpeaking = true;
-
-    if (recognition) {
-      try { recognition.abort(); } catch (e) {}
-    }
+    lastSpokenCleanText = String(text || '').replace(/\s+/g, '');
 
     var count = 0;
 
     function finishSpeak() {
+      if (mySession !== speakSessionId) return;
       isSpeaking = false;
       if (onEndCallback) onEndCallback();
-      if (isMicListening) {
-        setTimeout(function() {
-          if (isMicListening && !isSpeaking) {
-            startVoiceRecognition();
-          }
-        }, 300);
-      }
     }
 
     function playOnce() {
+      if (mySession !== speakSessionId) return;
       if (count >= times) {
         finishSpeak();
         return;
@@ -8068,6 +8072,7 @@ window.syncShipSelectionLock = function() {
       uttr.lang = 'ja-JP';
       uttr.rate = 1.0;
       uttr.onend = function() {
+        if (mySession !== speakSessionId) return;
         count++;
         if (count < times) {
           setTimeout(playOnce, 500);
@@ -8316,7 +8321,7 @@ window.syncShipSelectionLock = function() {
           }).markInspected(targetBarcode, targetPackNo, doneWt);
         }
 
-        speakText(confirmMsg, 1);
+        speakText(confirmMsg, 2);
         return;
       } else {
         var retryWeights = [];
@@ -8325,11 +8330,11 @@ window.syncShipSelectionLock = function() {
           if (wStr) retryWeights.push(formatWeightForSpeech(wStr));
         }
         if (statusBanner) {
-          statusBanner.textContent = '⚠️ 重量不一致（' + spokenSpeechLabel + '）：候補は ' + retryWeights.join('、') + ' です';
+          statusBanner.textContent = '⚠️ 重量不一致（' + spokenSpeechLabel + '）：候補は ' + retryWeights.join('と') + ' です';
           statusBanner.style.background = '#fff3cd';
           statusBanner.style.color = '#856404';
         }
-        speakText('該当する重量がありません。候補は ' + retryWeights.join('、') + ' です。重量を言ってください。', 1);
+        speakText('該当しません。再度重量お願いします。', 1);
         return;
       }
     }
@@ -8391,7 +8396,7 @@ window.syncShipSelectionLock = function() {
         statusBanner.style.background = '#fff3cd';
         statusBanner.style.color = '#856404';
       }
-      var dupPrompt = '下4桁 ' + code4.split('').join(' ') + ' が ' + uninspectedHits.length + '件重複しています。重量は、' + weightList.join('、') + ' です。重量を言ってください。';
+      var dupPrompt = uninspectedHits.length + '件重複　重量　' + weightList.join('と') + ' です。';
       speakText(dupPrompt, 1);
       return;
     }
@@ -8503,10 +8508,22 @@ window.syncShipSelectionLock = function() {
     recognition.continuous = true;
 
     recognition.onresult = function(event) {
-      if (isSpeaking) return;
       var lastIdx = event.results.length - 1;
-      if (event.results[lastIdx].isFinal) {
-        var transcript = event.results[lastIdx][0].transcript;
+      var res = event.results[lastIdx];
+      var transcript = res[0].transcript;
+      var cleanHeard = String(transcript || '').replace(/\s+/g, '');
+
+      // 自分の読み上げ音声の反響（エコー）だけは除外する
+      if (isSpeaking && lastSpokenCleanText && cleanHeard.length >= 4 && lastSpokenCleanText.indexOf(cleanHeard) !== -1) {
+        return;
+      }
+
+      // 読み上げ中に作業者が声を出したら即座に読み上げを止めて次へ進む
+      if (isSpeaking && cleanHeard.length >= 2) {
+        stopCurrentSpeech();
+      }
+
+      if (res.isFinal) {
         processVoiceInput(transcript);
       }
     };
@@ -8523,10 +8540,10 @@ window.syncShipSelectionLock = function() {
     recognition.onend = function() {
       if (isMicListening) {
         setTimeout(function() {
-          if (isMicListening && !isSpeaking) {
+          if (isMicListening) {
             try { recognition.start(); } catch (e) {}
           }
-        }, 250);
+        }, 200);
       }
     };
 
