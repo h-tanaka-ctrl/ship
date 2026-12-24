@@ -7954,6 +7954,8 @@ window.syncShipSelectionLock = function() {
   var isSpeaking = false;
   var wakeLock = null;
   var sharedAudioCtx = null;
+  var pendingDupList = null;
+  var pendingDupCode4 = '';
 
   function requestWakeLock() {
     if ('wakeLock' in navigator) {
@@ -8055,18 +8057,34 @@ window.syncShipSelectionLock = function() {
 
     wakeBluetoothAudio(playOnce);
   }
-  function extractLast4FromSpeech(transcript) {
+  function normalizeSpeechHalfWidth(transcript) {
     var map = {'〇':'0','零':'0','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9'};
-    var s = String(transcript || '').replace(/[〇零一二三四五六七八九]/g, function(c) {
+    return String(transcript || '').replace(/[〇零一二三四五六七八九]/g, function(c) {
       return map[c] || c;
     }).replace(/[！-～]/g, function(c) {
       return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
-    }).replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
+    });
+  }
 
+  function extractLast4FromSpeech(transcript) {
+    var s = normalizeSpeechHalfWidth(transcript).replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
     if (s.length >= 4) {
       return s.slice(-4);
     }
     return s;
+  }
+
+  function extractWeightNumberFromSpeech(transcript) {
+    var s = normalizeSpeechHalfWidth(transcript).replace(/,/g, '').replace(/．/g, '.');
+    var m = s.match(/(\d+(?:\.\d+)?)/);
+    return m ? m[1] : '';
+  }
+
+  function getRowPureWeight(tr) {
+    if (!tr || tr.cells.length < 6) return '';
+    var wtNode = tr.cells[5].firstChild;
+    var raw = wtNode ? wtNode.textContent : tr.cells[5].textContent;
+    return String(raw || '').replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
   }
 
   function processVoiceInput(rawSpeech) {
@@ -8075,6 +8093,8 @@ window.syncShipSelectionLock = function() {
     var cleanCmd = String(rawSpeech || '').replace(/\s+/g, '').toLowerCase();
 
     if (cleanCmd === 'オン' || cleanCmd === 'おん' || cleanCmd === 'on' || cleanCmd === '音声オン' || cleanCmd === '開始') {
+      pendingDupList = null;
+      pendingDupCode4 = '';
       if (!isVoiceActive) {
         isVoiceActive = true;
         updateVoiceBtnUI();
@@ -8084,6 +8104,8 @@ window.syncShipSelectionLock = function() {
     }
 
     if (cleanCmd === 'オフ' || cleanCmd === 'おふ' || cleanCmd === 'off' || cleanCmd === '音声オフ' || cleanCmd === '停止') {
+      pendingDupList = null;
+      pendingDupCode4 = '';
       if (isVoiceActive) {
         isVoiceActive = false;
         updateVoiceBtnUI();
@@ -8097,6 +8119,79 @@ window.syncShipSelectionLock = function() {
         statusBanner.textContent = '⏸️ 音声OFF中（「オン」と言うと再開します）';
       }
       return;
+    }
+
+    if (cleanCmd === 'キャンセル' || cleanCmd === '取消' || cleanCmd === 'リセット' || cleanCmd === '戻る') {
+      if (pendingDupList) {
+        pendingDupList = null;
+        pendingDupCode4 = '';
+        if (statusBanner) {
+          statusBanner.textContent = '🎤 重複選択をキャンセルしました。下4桁を話してください';
+          statusBanner.style.background = '#e8f0fe';
+          statusBanner.style.color = '#1a73e8';
+        }
+        speakText('キャンセルしました', 1);
+        return;
+      }
+    }
+
+    if (pendingDupList && pendingDupList.length >= 2) {
+      var spokenWt = extractWeightNumberFromSpeech(rawSpeech);
+      if (statusBanner) {
+        statusBanner.textContent = '🎤 重複[' + pendingDupCode4 + '] 重量認識：「' + rawSpeech + '」 → [' + (spokenWt || 'なし') + ']';
+      }
+      if (!spokenWt) return;
+
+      var matchedTr = null;
+      var spokenNum = parseFloat(spokenWt);
+
+      for (var d = 0; d < pendingDupList.length; d++) {
+        var candTr = pendingDupList[d];
+        if (!candTr || !candTr.parentNode) continue;
+        if (candTr.cells[0].textContent.indexOf('検収済') !== -1) continue;
+        var rowWt = getRowPureWeight(candTr);
+        if (!rowWt) continue;
+        if (rowWt === spokenWt || (!isNaN(spokenNum) && parseFloat(rowWt) === spokenNum)) {
+          matchedTr = candTr;
+          break;
+        }
+      }
+
+      if (matchedTr) {
+        var doneCode4 = pendingDupCode4;
+        var doneWt = getRowPureWeight(matchedTr);
+        pendingDupList = null;
+        pendingDupCode4 = '';
+
+        var confirmMsg = '下4桁 ' + doneCode4.split('').join(' ') + '、重量 ' + doneWt + ' を検収済みにしました';
+
+        if (statusBanner) {
+          statusBanner.textContent = '✅ 確定：' + doneCode4 + '（重量 ' + doneWt + '）を検収済みにしました';
+          statusBanner.style.background = '#e6f4ea';
+          statusBanner.style.color = '#1e8e3e';
+        }
+
+        var btnDup = matchedTr.cells[0].querySelector('button');
+        if (btnDup) {
+          btnDup.click();
+        }
+
+        speakText(confirmMsg, 1);
+        return;
+      } else {
+        var retryWeights = [];
+        for (var r = 0; r < pendingDupList.length; r++) {
+          var wStr = getRowPureWeight(pendingDupList[r]);
+          if (wStr) retryWeights.push(wStr);
+        }
+        if (statusBanner) {
+          statusBanner.textContent = '⚠️ 重量不一致（' + spokenWt + '）：候補は ' + retryWeights.join('、') + ' です';
+          statusBanner.style.background = '#fff3cd';
+          statusBanner.style.color = '#856404';
+        }
+        speakText('該当する重量がありません。候補は ' + retryWeights.join('、') + ' です。重量を言ってください。', 1);
+        return;
+      }
     }
 
     var code4 = extractLast4FromSpeech(rawSpeech);
@@ -8137,17 +8232,27 @@ window.syncShipSelectionLock = function() {
     }
 
     if (uninspectedHits.length >= 2) {
+      pendingDupList = uninspectedHits;
+      pendingDupCode4 = code4;
+
+      var weightList = [];
+      for (var w = 0; w < uninspectedHits.length; w++) {
+        var wtVal = getRowPureWeight(uninspectedHits[w]);
+        if (wtVal) weightList.push(wtVal);
+      }
+
       var flt = document.getElementById('filter');
       if (flt) {
         flt.value = code4;
         if (typeof flt.oninput === 'function') flt.oninput();
       }
       if (statusBanner) {
-        statusBanner.textContent = '⚠️ 重複：' + code4 + ' が ' + uninspectedHits.length + '件あります（画面を確認）';
+        statusBanner.textContent = '⚠️ 重複：' + code4 + ' が ' + uninspectedHits.length + '件（重量：' + weightList.join(' / ') + '）→ 重量を話してください';
         statusBanner.style.background = '#fff3cd';
         statusBanner.style.color = '#856404';
       }
-      speakText('下4桁 ' + code4.split('').join(' ') + ' が ' + uninspectedHits.length + '件重複しています。画面を確認してください。', 1);
+      var dupPrompt = '下4桁 ' + code4.split('').join(' ') + ' が ' + uninspectedHits.length + '件重複しています。重量は、' + weightList.join('、') + ' です。重量を言ってください。';
+      speakText(dupPrompt, 1);
       return;
     }
 
