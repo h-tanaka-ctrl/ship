@@ -184,7 +184,7 @@ th{background:#f1f3f4;position:sticky;top:0}
     <div id="status" class="st" style="display:flex;align-items:center;gap:4px;width:100%;background:transparent!important;padding:2px 0!important"><div style="display:flex;align-items:center;gap:4px;flex:1;min-width:0"><button type="button" id="btn-open-cartable" onclick="openCarTableModal()" style="flex:1;min-width:0;height:28px;padding:0 4px;background:#5f6368;color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.15);display:inline-flex;align-items:center;justify-content:center">🚚 車番表</button><button type="button" id="btn-open-calc-top" onclick="openCalcModal()" style="flex:1;min-width:0;height:28px;padding:0 4px;background:#1a73e8;color:#fff;border:none;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.15);display:inline-flex;align-items:center;justify-content:center">🧮 電卓</button></div><div id="inspect-pill-group" style="display:inline-flex;align-items:center;justify-content:flex-end;gap:3px;flex-shrink:0;background:#fff3cd;padding:2px 4px 2px 7px;border-radius:20px;box-sizing:border-box"><span id="status-text" style="display:inline-block;width:138px;min-width:138px;max-width:138px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px">上の「対象船」から日付・船名を選択してください</span><span id="all-status" style="font-size:11px;padding:3px 6px;border-radius:20px;background:#f29900;color:#fff;white-space:nowrap;flex-shrink:0">検収未完了</span></div></div>
     <div class="tabs">
     <label for="r-search" class="tab-label" onclick="window.scrollTo(0,0);setTimeout(function(){window.scrollTo(0,0);var s=document.getElementById('scan');if(s)s.focus({preventScroll:true});window.scrollTo(0,0);},50);">🔍 検索</label>
-    <label for="r-ship" class="tab-label" onclick="var tb=document.getElementById('ship-list');if(tb&&!tb.innerHTML){var h='';for(var i=1;i<=120;i++){h+='<tr><td>'+i+'</td><td><input type=\'text\' style=\'width:65px;padding:4px\' placeholder=\'車番\'></td><td><input type=\'text\' style=\'width:70px;padding:4px\' placeholder=\'合計重量\'></td><td><div style=\'display:flex;gap:4px\'><button type=\'button\' style=\'padding:4px 8px;background:#1a73e8;color:#fff;border:none;border-radius:4px;font-weight:bold;cursor:pointer;white-space:nowrap\' onclick=\'window.curShipRow=this.parentNode.parentNode.parentNode;var curVal=window.curShipRow.cells.item(3).querySelector(&quot;input&quot;).value;var curArr=curVal?curVal.split(&quot; / &quot;):new Array();var otherUsed=new Array();var allRs=document.getElementById(&quot;ship-list&quot;).rows;for(var k=0;k<allRs.length;k++){var rTr=allRs.item(k);if(rTr.cells.length<6)continue;if(rTr!==window.curShipRow){var v=rTr.cells.item(3).querySelector(&quot;input&quot;).value;if(v){var vs=v.split(&quot; / &quot;);while(vs.length>0){otherUsed.push(vs.shift());}}}}var box=document.getElementById(&quot;sp-list&quot;);box.innerHTML=&quot;&quot;;var rows=document.getElementById(&quot;list&quot;).rows;for(var j=0;j<rows.length;j++){var c=rows.item(j).cells;if(c.length>=8){if(c.item(0).textContent.indexOf(&quot;検収済&quot;)===-1)continue;var wt=c.item(5).textContent.replace(/,/g,&quot;&quot;).trim();var pit=c.item(6).textContent.trim();var txt=c.item(2).textContent.trim()+&quot; &quot;+wt+&quot;（&quot;+c.item(7).textContent.trim()+&quot;）&quot;;if(otherUsed.indexOf(txt)!==-1)continue;var d=document.createElement(&quot;div&quot;);var isSel=(curArr.indexOf(txt)!==-1);d.dataset.txt=txt;d.dataset.wt=wt;d.dataset.pit=pit;d.dataset.sel=isSel?&quot;1&quot;:&quot;&quot;;d.style.cssText=&quot;padding:10px 8px;border-bottom:1px solid #eee;cursor:pointer;font-size:14px;&quot;+(isSel?&quot;background:#e6f4ea;font-weight:bold;color:#1e8e3e&quot;:&quot;&quot;);d.textContent=isSel?(&quot;✅ &quot;+txt+&quot;（タップで解除）&quot;):txt;d.onclick=function(){var wtInp=window.curShipRow.cells.item(2).querySelector(&quot;input&quot;);var inp=window.curShipRow.cells.item(3).querySelector(&quot;input&quot;);var cnt=window.curShipRow.cells.item(4).querySelector(&quot;input&quot;);var whInp=window.curShipRow.cells.item(5).querySelector(&quot;input&quot;);var arr=inp.value?inp.value.split(&quot; / &quot;):new Array();var t=this.dataset.txt;var idx=arr.indexOf(t);if(idx===-1){arr.push(t);inp.value=arr.join(&quot; / &quot;);cnt.value=(parseInt(cnt.value)||0)+1;this.dataset.sel=&quot;1&quot;;this.style.background=&quot;#e6f4ea&quot;;this.style.fontWeight=&quot;bold&quot;;this.style.color=&quot;#1e8e3e&quot;;this.textContent=&quot;✅ &quot;+t+&quot;（タップで解除）&quot;;}else{arr.splice(idx,1);inp.value=arr.join(&quot; / &quot;);var nv=(parseInt(cnt.value)||1)-1;cnt.value=nv>0?nv:&quot;&quot;;this.dataset.sel=&quot;&quot;;this.style.background=&quot;&quot;;this.style.fontWeight=&quot;&quot;;this.style.color=&quot;&quot;;this.textContent=t;}var sum=0;var pits=new Array();var items=document.getElementById(&quot;sp-list&quot;).children;for(var m=0;m<items.length;m++){var el=items.item(m);if(el.dataset.sel===&quot;1&quot;){sum+=parseFloat(el.dataset.wt)||0;var pVal=el.dataset.pit;if(pVal&&pits.indexOf(pVal)===-1){pits.push(pVal);}}}whInp.value=pits.join(&quot; / &quot;);wtInp.value=arr.length>0?Math.round(sum*1000)/1000:&quot;&quot;;};box.appendChild(d);}}document.getElementById(&quot;sp-q&quot;).value=&quot;&quot;;document.getElementById(&quot;sp-modal&quot;).style.display=&quot;block&quot;;document.getElementById(&quot;sp-q&quot;).focus();\'>🔍選択</button><input type=\'text\' style=\'width:210px;padding:4px\' placeholder=\'選択した製品\'></div></td><td><input type=\'text\' style=\'width:45px;padding:4px\' placeholder=\'本数\'></td><td><input type=\'text\' style=\'width:85px;padding:4px\' placeholder=\'倉庫\'></td><td><button type=\'button\' style=\'padding:4px 8px;background:#f1f3f4;color:#333;border:1px solid #ccc;border-radius:4px;font-weight:bold;cursor:pointer;white-space:nowrap\' onclick=\'var tr=this.parentNode.parentNode;if(!confirm(&quot;No.&quot;+tr.cells.item(0).textContent+&quot; の入力内容を本当に消去しますか？&quot;))return;tr.cells.item(2).querySelector(&quot;input&quot;).value=&quot;&quot;;tr.cells.item(3).querySelector(&quot;input&quot;).value=&quot;&quot;;tr.cells.item(4).querySelector(&quot;input&quot;).value=&quot;&quot;;tr.cells.item(5).querySelector(&quot;input&quot;).value=&quot;&quot;;saveShipDataNow();updateRemainInfo();\'>リセット</button></td></tr>';}tb.innerHTML=h;}">🚢 本船車両一覧</label>
+    <label for="r-ship" class="tab-label" onclick="var tb=document.getElementById('ship-list');if(tb&&!tb.innerHTML){var h='';for(var i=1;i<=120;i++){h+='<tr><td><span>'+i+'</span></td><td><input type=\'text\' style=\'width:65px;padding:4px\' placeholder=\'車番\'></td><td><input type=\'text\' style=\'width:70px;padding:4px\' placeholder=\'合計重量\'></td><td><div style=\'display:flex;gap:4px\'><button type=\'button\' style=\'padding:4px 8px;background:#1a73e8;color:#fff;border:none;border-radius:4px;font-weight:bold;cursor:pointer;white-space:nowrap\' onclick=\'window.curShipRow=this.parentNode.parentNode.parentNode;var curVal=window.curShipRow.cells.item(3).querySelector(&quot;input&quot;).value;var curArr=curVal?curVal.split(&quot; / &quot;):new Array();var otherUsed=new Array();var allRs=document.getElementById(&quot;ship-list&quot;).rows;for(var k=0;k<allRs.length;k++){var rTr=allRs.item(k);if(rTr.cells.length<6)continue;if(rTr!==window.curShipRow){var v=rTr.cells.item(3).querySelector(&quot;input&quot;).value;if(v){var vs=v.split(&quot; / &quot;);while(vs.length>0){otherUsed.push(vs.shift());}}}}var box=document.getElementById(&quot;sp-list&quot;);box.innerHTML=&quot;&quot;;var rows=document.getElementById(&quot;list&quot;).rows;for(var j=0;j<rows.length;j++){var c=rows.item(j).cells;if(c.length>=8){if(c.item(0).textContent.indexOf(&quot;検収済&quot;)===-1)continue;var wt=c.item(5).textContent.replace(/,/g,&quot;&quot;).trim();var pit=c.item(6).textContent.trim();var txt=c.item(2).textContent.trim()+&quot; &quot;+wt+&quot;（&quot;+c.item(7).textContent.trim()+&quot;）&quot;;if(otherUsed.indexOf(txt)!==-1)continue;var d=document.createElement(&quot;div&quot;);var isSel=(curArr.indexOf(txt)!==-1);d.dataset.txt=txt;d.dataset.wt=wt;d.dataset.pit=pit;d.dataset.sel=isSel?&quot;1&quot;:&quot;&quot;;d.style.cssText=&quot;padding:10px 8px;border-bottom:1px solid #eee;cursor:pointer;font-size:14px;&quot;+(isSel?&quot;background:#e6f4ea;font-weight:bold;color:#1e8e3e&quot;:&quot;&quot;);d.textContent=isSel?(&quot;✅ &quot;+txt+&quot;（タップで解除）&quot;):txt;d.onclick=function(){var wtInp=window.curShipRow.cells.item(2).querySelector(&quot;input&quot;);var inp=window.curShipRow.cells.item(3).querySelector(&quot;input&quot;);var cnt=window.curShipRow.cells.item(4).querySelector(&quot;input&quot;);var whInp=window.curShipRow.cells.item(5).querySelector(&quot;input&quot;);var arr=inp.value?inp.value.split(&quot; / &quot;):new Array();var t=this.dataset.txt;var idx=arr.indexOf(t);if(idx===-1){arr.push(t);inp.value=arr.join(&quot; / &quot;);cnt.value=(parseInt(cnt.value)||0)+1;this.dataset.sel=&quot;1&quot;;this.style.background=&quot;#e6f4ea&quot;;this.style.fontWeight=&quot;bold&quot;;this.style.color=&quot;#1e8e3e&quot;;this.textContent=&quot;✅ &quot;+t+&quot;（タップで解除）&quot;;}else{arr.splice(idx,1);inp.value=arr.join(&quot; / &quot;);var nv=(parseInt(cnt.value)||1)-1;cnt.value=nv>0?nv:&quot;&quot;;this.dataset.sel=&quot;&quot;;this.style.background=&quot;&quot;;this.style.fontWeight=&quot;&quot;;this.style.color=&quot;&quot;;this.textContent=t;}var sum=0;var pits=new Array();var items=document.getElementById(&quot;sp-list&quot;).children;for(var m=0;m<items.length;m++){var el=items.item(m);if(el.dataset.sel===&quot;1&quot;){sum+=parseFloat(el.dataset.wt)||0;var pVal=el.dataset.pit;if(pVal&&pits.indexOf(pVal)===-1){pits.push(pVal);}}}whInp.value=pits.join(&quot; / &quot;);wtInp.value=arr.length>0?Math.round(sum*1000)/1000:&quot;&quot;;};box.appendChild(d);}}document.getElementById(&quot;sp-q&quot;).value=&quot;&quot;;document.getElementById(&quot;sp-modal&quot;).style.display=&quot;block&quot;;document.getElementById(&quot;sp-q&quot;).focus();\'>🔍選択</button><input type=\'text\' style=\'width:210px;padding:4px\' placeholder=\'選択した製品\'></div></td><td><input type=\'text\' style=\'width:45px;padding:4px\' placeholder=\'本数\'></td><td><input type=\'text\' style=\'width:85px;padding:4px\' placeholder=\'倉庫\'></td><td><button type=\'button\' style=\'padding:4px 8px;background:#f1f3f4;color:#333;border:1px solid #ccc;border-radius:4px;font-weight:bold;cursor:pointer;white-space:nowrap\' onclick=\'var tr=this.parentNode.parentNode;var noTxt=tr.cells.item(0).firstChild?tr.cells.item(0).firstChild.textContent.trim():&quot;&quot;;if(!confirm(&quot;No.&quot;+noTxt+&quot; の入力内容を本当に消去しますか？&quot;))return;if(typeof setShipRowMarkValue===&quot;function&quot;)setShipRowMarkValue(tr,&quot;&quot;);tr.cells.item(2).querySelector(&quot;input&quot;).value=&quot;&quot;;tr.cells.item(3).querySelector(&quot;input&quot;).value=&quot;&quot;;tr.cells.item(4).querySelector(&quot;input&quot;).value=&quot;&quot;;tr.cells.item(5).querySelector(&quot;input&quot;).value=&quot;&quot;;saveShipDataNow();updateRemainInfo();\'>リセット</button></td></tr>';}tb.innerHTML=h;}">🚢 本船車両一覧</label>
 
 <label for="r-list" class="tab-label">📋 製品一覧 (<span id="cnt">0</span>)</label>
     </div>
@@ -1898,12 +1898,14 @@ function calcCompute(){
         optBtn.style.cssText = 'height:40px;padding:0 8px;font-size:12px;font-weight:bold;color:#555;background:#f1f3f4;border:1px solid #ccc;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;white-space:nowrap;touch-action:manipulation';
       }
       (function(chosenVal, rIdx){
-        optBtn.onclick = function(e){
+        var pickHandler = function(e){
           e.preventDefault();
           e.stopPropagation();
           propagateMarksFrom(rIdx, chosenVal);
           closeMarkPickerPopup();
         };
+        optBtn.addEventListener('touchstart', pickHandler, { passive: false });
+        optBtn.onclick = pickHandler;
       })(val, rowIndex);
       pop.appendChild(optBtn);
     }
@@ -8729,13 +8731,17 @@ window.syncShipSelectionLock = function() {
   });
 })();
 
-// 本船車両一覧の製品選択モーダル用 音声重量選択機能
+// 本船車両一覧の音声車番入力＆製品選択モーダル用 音声重量選択機能
 (function() {
+  var isShipMicListening = false;
+  var isShipVoiceActive = false;
   var isSpMicListening = false;
   var isSpVoiceActive = false;
   var spRecognition = null;
   var isSpSpeaking = false;
   var spAudioCtx = null;
+  var autoOpenSpTimer = null;
+  var lastSpokenShipText = '';
 
   function wakeSpAudio(callback) {
     try {
@@ -8762,7 +8768,7 @@ window.syncShipSelectionLock = function() {
     } catch (e) {}
     setTimeout(function() {
       if (callback) callback();
-    }, 750);
+    }, 650);
   }
 
   function speakSpText(text, onEndCallback) {
@@ -8772,30 +8778,41 @@ window.syncShipSelectionLock = function() {
     }
     window.speechSynthesis.cancel();
     isSpSpeaking = true;
-    if (spRecognition) {
-      try { spRecognition.abort(); } catch (e) {}
-    }
+    lastSpokenShipText = String(text || '').replace(/\s+/g, '');
 
     function finish() {
       isSpSpeaking = false;
       if (onEndCallback) onEndCallback();
-      if (isSpMicListening) {
-        setTimeout(function() {
-          if (isSpMicListening && !isSpSpeaking) {
-            startSpVoiceRecognition();
-          }
-        }, 300);
-      }
     }
 
     wakeSpAudio(function() {
       var uttr = new SpeechSynthesisUtterance('　' + text);
       uttr.lang = 'ja-JP';
-      uttr.rate = 1.0;
+      uttr.rate = 1.05;
       uttr.onend = finish;
       uttr.onerror = finish;
       window.speechSynthesis.speak(uttr);
     });
+  }
+
+  function normalizeSpSpeech(transcript) {
+    var map = {'〇':'0','零':'0','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9'};
+    return String(transcript || '').replace(/[〇零一二三四五六七八九]/g, function(c) {
+      return map[c] || c;
+    }).replace(/[！-～]/g, function(c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+    });
+  }
+
+  function resolveCarAlias(rawPart) {
+    var cleaned = normalizeSpSpeech(rawPart).replace(/\s+/g, '');
+    if (cleaned.indexOf('トラックス') !== -1 || cleaned.indexOf('とらっくす') !== -1) {
+      return '1809';
+    }
+    if (cleaned.indexOf('ひさつ') !== -1 || cleaned.indexOf('ヒサツ') !== -1 || cleaned.indexOf('久津') !== -1) {
+      return '9727';
+    }
+    return cleaned.replace(/[^0-9]/g, '');
   }
 
   function formatSpWeightSpeech(wtStr) {
@@ -8811,13 +8828,7 @@ window.syncShipSelectionLock = function() {
   }
 
   function extractSpWeightFromSpeech(transcript) {
-    var map = {'〇':'0','零':'0','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9'};
-    var s = String(transcript || '').replace(/[〇零一二三四五六七八九]/g, function(c) {
-      return map[c] || c;
-    }).replace(/[！-～]/g, function(c) {
-      return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
-    }).replace(/,/g, '').replace(/．/g, '.').replace(/\s+/g, '');
-
+    var s = normalizeSpSpeech(transcript).replace(/,/g, '').replace(/．/g, '.').replace(/\s+/g, '');
     var tonMatch = s.match(/(\d+)(?:トン|とん|t|T|㌧)(\d+)?/);
     if (tonMatch) {
       var tons = parseInt(tonMatch[1], 10);
@@ -8828,6 +8839,167 @@ window.syncShipSelectionLock = function() {
     }
     var m = s.match(/(\d+(?:\.\d+)?)/);
     return m ? m[1] : '';
+  }
+
+  function openProductSelectForRow(targetTr, enableVoiceAuto) {
+    if (!targetTr || targetTr.cells.length < 6) return;
+    if (enableVoiceAuto) {
+      window.spVoiceUserEnabled = true;
+    }
+    var selBtn = targetTr.cells.item(3).querySelector('button');
+    if (selBtn) {
+      selBtn.click();
+    }
+  }
+
+  function enterCarNumberByVoice(carNoStr, isContinuousChain) {
+    var dataRows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
+    var targetRow = null;
+    var rowNoStr = '';
+
+    for (var i = 0; i < dataRows.length; i++) {
+      var tr = dataRows[i];
+      var cInp = tr.cells.item(1).querySelector('input');
+      if (cInp && cInp.value.trim() === '') {
+        targetRow = tr;
+        rowNoStr = tr.cells.item(0).firstChild ? tr.cells.item(0).firstChild.textContent.trim() : String(i + 1);
+        break;
+      }
+    }
+
+    if (!targetRow) {
+      speakSpText('車両一覧がいっぱいです');
+      return;
+    }
+
+    var inp = targetRow.cells.item(1).querySelector('input');
+    inp.value = carNoStr;
+    if (typeof checkShipRowsColor === 'function') checkShipRowsColor();
+    if (typeof updateCarNoSequentialLock === 'function') updateCarNoSequentialLock();
+    if (typeof scheduleShipSave === 'function') scheduleShipSave();
+
+    var shipTw = document.querySelector('#panel-ship .tw');
+    if (shipTw) {
+      var twRect = shipTw.getBoundingClientRect();
+      var trRect = targetRow.getBoundingClientRect();
+      shipTw.scrollTop = Math.max(0, shipTw.scrollTop + (trRect.top - twRect.top) - 10);
+    }
+
+    if (autoOpenSpTimer) {
+      clearTimeout(autoOpenSpTimer);
+      autoOpenSpTimer = null;
+    }
+
+    if (isContinuousChain) {
+      speakSpText(rowNoStr + '回目、車番 ' + carNoStr);
+      return;
+    }
+
+    speakSpText('車番 ' + carNoStr + '、製品選択へ進みます');
+    autoOpenSpTimer = setTimeout(function() {
+      autoOpenSpTimer = null;
+      var spModal = document.getElementById('sp-modal');
+      var rShip = document.getElementById('r-ship');
+      if (rShip && rShip.checked && (!spModal || spModal.style.display !== 'block')) {
+        openProductSelectForRow(targetRow, true);
+      }
+    }, 1800);
+  }
+
+  function processShipTabVoiceInput(rawSpeech) {
+    var cleanCmd = String(rawSpeech || '').replace(/\s+/g, '').toLowerCase();
+
+    if (cleanCmd === 'オン' || cleanCmd === 'おん' || cleanCmd === 'on' || cleanCmd === '音声オン' || cleanCmd === '開始') {
+      if (!isShipVoiceActive) {
+        isShipVoiceActive = true;
+        updateShipTabVoiceUI();
+        speakSpText('音声オン');
+      }
+      return;
+    }
+
+    if (cleanCmd === 'オフ' || cleanCmd === 'おふ' || cleanCmd === 'off' || cleanCmd === '音声オフ' || cleanCmd === '停止') {
+      if (autoOpenSpTimer) {
+        clearTimeout(autoOpenSpTimer);
+        autoOpenSpTimer = null;
+      }
+      if (isShipVoiceActive) {
+        isShipVoiceActive = false;
+        updateShipTabVoiceUI();
+        speakSpText('音声オフ');
+      }
+      return;
+    }
+
+    if (!isShipVoiceActive) return;
+
+    var norm = normalizeSpSpeech(rawSpeech);
+
+    // 1. 「車番○○の重量」→ 該当車番の製品選択モーダルへ自動移動
+    var weightReqMatch = norm.match(/(?:車番|しゃばん)\s*(.+?)\s*の\s*(?:重量|じゅうりょう)/);
+    if (weightReqMatch) {
+      if (autoOpenSpTimer) {
+        clearTimeout(autoOpenSpTimer);
+        autoOpenSpTimer = null;
+      }
+      var targetCar = resolveCarAlias(weightReqMatch[1]);
+      if (!targetCar) {
+        speakSpText('車番が聞き取れませんでした');
+        return;
+      }
+      var dataRows = (typeof getShipDataRows === 'function') ? getShipDataRows() : [];
+      var foundUnfinished = null;
+      var foundLatest = null;
+      for (var i = 0; i < dataRows.length; i++) {
+        var tr = dataRows[i];
+        var cVal = tr.cells.item(1).querySelector('input').value.trim();
+        if (cVal === targetCar || cVal.replace(/^0+/, '') === targetCar.replace(/^0+/, '')) {
+          foundLatest = tr;
+          if (!tr.classList.contains('inspected-row')) {
+            foundUnfinished = tr;
+          }
+        }
+      }
+      var hitRow = foundUnfinished || foundLatest;
+      if (hitRow) {
+        speakSpText('車番 ' + targetCar + ' の製品選択を開きます');
+        setTimeout(function() {
+          openProductSelectForRow(hitRow, true);
+        }, 400);
+      } else {
+        speakSpText('車番 ' + targetCar + ' は一覧に見つかりません');
+      }
+      return;
+    }
+
+    // 2. 「車番○○」（連続発話含む）→ 上から順番に車番入力
+    var carTokens = norm.split(/(?=車番|しゃばん)/);
+    var parsedCars = [];
+    for (var c = 0; c < carTokens.length; c++) {
+      var tk = carTokens[c].trim();
+      var m = tk.match(/^(?:車番|しゃばん)\s*(.+)$/);
+      if (m && m[1]) {
+        var resolved = resolveCarAlias(m[1]);
+        if (resolved) parsedCars.push(resolved);
+      }
+    }
+
+    if (parsedCars.length > 0) {
+      if (parsedCars.length >= 2) {
+        if (autoOpenSpTimer) {
+          clearTimeout(autoOpenSpTimer);
+          autoOpenSpTimer = null;
+        }
+        for (var p = 0; p < parsedCars.length; p++) {
+          enterCarNumberByVoice(parsedCars[p], true);
+        }
+        speakSpText(parsedCars.length + '台分の車番を連続入力しました');
+      } else {
+        var wasWaiting = !!autoOpenSpTimer;
+        enterCarNumberByVoice(parsedCars[0], wasWaiting);
+      }
+      return;
+    }
   }
 
   function processSpVoiceInput(rawSpeech) {
@@ -8856,6 +9028,26 @@ window.syncShipSelectionLock = function() {
       if (banner) {
         banner.textContent = '⏸️ 音声OFF中（「オン」と言うと再開します）';
       }
+      return;
+    }
+
+    // 「おわり」「終わり」「完了」で製品選択モーダルを閉じて本船車両一覧へ戻る
+    if (cleanCmd === 'おわり' || cleanCmd === '終わり' || cleanCmd === '完了' || cleanCmd === '終了') {
+      var doneBtn = document.querySelector('#sp-modal-card button[onclick*="sp-modal"]');
+      if (banner) {
+        banner.textContent = '✅ 音声で入力完了しました';
+        banner.style.background = '#e6f4ea';
+        banner.style.color = '#1e8e3e';
+      }
+      speakSpText('完了しました');
+      setTimeout(function() {
+        if (doneBtn) {
+          doneBtn.click();
+        } else {
+          var m = document.getElementById('sp-modal');
+          if (m) m.style.display = 'none';
+        }
+      }, 250);
       return;
     }
 
@@ -8888,7 +9080,6 @@ window.syncShipSelectionLock = function() {
       }
     }
 
-    // 未選択の該当重量が1件だけの場合 → 自動タップして選択状態にする
     if (unselectedHits.length === 1) {
       var hitEl = unselectedHits[0];
       var spQ = document.getElementById('sp-q');
@@ -8898,7 +9089,7 @@ window.syncShipSelectionLock = function() {
       }
       hitEl.click();
       if (banner) {
-        banner.textContent = '✅ 選択済：' + speechLabel + ' を追加しました';
+        banner.textContent = '✅ 選択済：' + speechLabel + ' を追加（「おわり」で確定）';
         banner.style.background = '#e6f4ea';
         banner.style.color = '#1e8e3e';
       }
@@ -8906,7 +9097,6 @@ window.syncShipSelectionLock = function() {
       return;
     }
 
-    // 該当する重さの製品が2件以上ある場合 → 画面上で候補の重さの製品だけに絞り込む
     if (unselectedHits.length >= 2 || allWeightHits.length >= 2) {
       var hitSet = unselectedHits.length >= 2 ? unselectedHits : allWeightHits;
       var spQ = document.getElementById('sp-q');
@@ -8932,7 +9122,7 @@ window.syncShipSelectionLock = function() {
       speakSpText('該当が' + count + '件、選択してください');
       return;
     }
-    // すでに選択済みの1件のみだった場合
+
     if (allWeightHits.length === 1 && unselectedHits.length === 0) {
       if (banner) {
         banner.textContent = '⚠️ ' + speechLabel + ' はすでに選択済みです';
@@ -8951,18 +9141,19 @@ window.syncShipSelectionLock = function() {
     speakSpText('該当ありません');
   }
 
-  function startSpVoiceRecognition() {
+  function ensureSharedVoiceRecognition() {
     var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
       alert('お使いのブラウザは音声認識に対応していません。Google Chromeをご利用ください。');
+      isShipMicListening = false;
+      isShipVoiceActive = false;
       isSpMicListening = false;
       isSpVoiceActive = false;
+      updateShipTabVoiceUI();
       updateSpVoiceBtnUI();
       return;
     }
-    if (spRecognition) {
-      try { spRecognition.abort(); } catch (e) {}
-    }
+    if (spRecognition) return;
 
     spRecognition = new SpeechRecognition();
     spRecognition.lang = 'ja-JP';
@@ -8970,46 +9161,100 @@ window.syncShipSelectionLock = function() {
     spRecognition.continuous = true;
 
     spRecognition.onresult = function(event) {
-      if (isSpSpeaking) return;
       var lastIdx = event.results.length - 1;
-      if (event.results[lastIdx].isFinal) {
-        processSpVoiceInput(event.results[lastIdx][0].transcript);
+      var res = event.results[lastIdx];
+      if (!res.isFinal) return;
+
+      var transcript = res[0].transcript;
+      var cleanHeard = String(transcript || '').replace(/\s+/g, '');
+      if (isSpSpeaking && lastSpokenShipText && cleanHeard.length >= 4 && lastSpokenShipText.indexOf(cleanHeard) !== -1) {
+        return;
+      }
+
+      var spModal = document.getElementById('sp-modal');
+      if (spModal && spModal.style.display === 'block') {
+        if (isSpMicListening) {
+          processSpVoiceInput(transcript);
+        }
+      } else {
+        var rShip = document.getElementById('r-ship');
+        if (rShip && rShip.checked && isShipMicListening) {
+          processShipTabVoiceInput(transcript);
+        }
       }
     };
 
     spRecognition.onerror = function(event) {
       if (event.error === 'not-allowed') {
         alert('マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。');
+        isShipMicListening = false;
+        isShipVoiceActive = false;
         isSpMicListening = false;
         isSpVoiceActive = false;
+        updateShipTabVoiceUI();
         updateSpVoiceBtnUI();
       }
     };
 
     spRecognition.onend = function() {
-      if (isSpMicListening) {
+      spRecognition = null;
+      if (isShipMicListening || isSpMicListening) {
         setTimeout(function() {
-          if (isSpMicListening && !isSpSpeaking) {
-            try { spRecognition.start(); } catch (e) {}
+          if (isShipMicListening || isSpMicListening) {
+            ensureSharedVoiceRecognition();
           }
-        }, 250);
+        }, 200);
       }
     };
 
     try {
       spRecognition.start();
-    } catch (e) {}
+    } catch (e) {
+      spRecognition = null;
+    }
   }
 
-  function stopSpVoiceRecognition() {
+  function stopAllShipAndSpVoice() {
+    isShipMicListening = false;
+    isShipVoiceActive = false;
     isSpMicListening = false;
     isSpVoiceActive = false;
+    if (autoOpenSpTimer) {
+      clearTimeout(autoOpenSpTimer);
+      autoOpenSpTimer = null;
+    }
     if (spRecognition) {
       try { spRecognition.abort(); } catch (e) {}
       spRecognition = null;
     }
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
+    }
+  }
+
+  function updateShipTabVoiceUI() {
+    var shipTab = document.querySelector('label[for="r-ship"]');
+    var rShip = document.getElementById('r-ship');
+    if (!shipTab) return;
+
+    if (rShip && rShip.checked) {
+      if (!isShipMicListening) {
+        shipTab.textContent = '🎤 音声:停止';
+        shipTab.style.background = '#5f6368';
+        shipTab.style.color = '#fff';
+      } else if (isShipVoiceActive) {
+        shipTab.textContent = '🎤 音声:ON';
+        shipTab.style.background = '#d93025';
+        shipTab.style.color = '#fff';
+      } else {
+        shipTab.textContent = '⏸️ 音声:OFF';
+        shipTab.style.background = '#f29900';
+        shipTab.style.color = '#fff';
+      }
+    } else {
+      shipTab.textContent = '🚢 本船車両一覧';
+      shipTab.style.background = '';
+      shipTab.style.color = '';
     }
   }
 
@@ -9038,7 +9283,7 @@ window.syncShipSelectionLock = function() {
       banner.style.display = isSpMicListening ? 'block' : 'none';
       if (isSpMicListening) {
         if (isSpVoiceActive) {
-          banner.textContent = '🎤 音声ON：重量（例：15トン320）を話してください';
+          banner.textContent = '🎤 音声ON：重量を話してください（「おわり」で確定）';
           banner.style.background = '#e8f0fe';
           banner.style.color = '#1a73e8';
         } else {
@@ -9073,11 +9318,16 @@ window.syncShipSelectionLock = function() {
           isSpVoiceActive = true;
           updateSpVoiceBtnUI();
           wakeSpAudio();
-          startSpVoiceRecognition();
+          ensureSharedVoiceRecognition();
         } else {
           window.spVoiceUserEnabled = false;
-          stopSpVoiceRecognition();
+          isSpMicListening = false;
+          isSpVoiceActive = false;
           updateSpVoiceBtnUI();
+          if (!isShipMicListening && spRecognition) {
+            try { spRecognition.abort(); } catch (e) {}
+            spRecognition = null;
+          }
         }
       };
 
@@ -9105,37 +9355,76 @@ window.syncShipSelectionLock = function() {
   }
 
   window.pauseSpVoiceForTabSwitch = function() {
-    if (isSpMicListening) {
-      stopSpVoiceRecognition();
+    if (isShipMicListening || isSpMicListening) {
+      stopAllShipAndSpVoice();
+      updateShipTabVoiceUI();
       updateSpVoiceBtnUI();
     }
   };
 
   function autoStartSpVoiceIfEnabled() {
-    if (!window.spVoiceUserEnabled || isSpMicListening) return;
+    if (!window.spVoiceUserEnabled && !isShipMicListening) return;
     if (typeof window.pauseListVoiceForTabSwitch === 'function') {
       window.pauseListVoiceForTabSwitch();
     }
     isSpMicListening = true;
     isSpVoiceActive = true;
     updateSpVoiceBtnUI();
-    speakSpText('音声オン');
-    startSpVoiceRecognition();
+    ensureSharedVoiceRecognition();
   }
 
   document.addEventListener('DOMContentLoaded', function() {
     ensureSpVoiceUI();
     setTimeout(ensureSpVoiceUI, 200);
 
+    var shipTab = document.querySelector('label[for="r-ship"]');
+    var rShip = document.getElementById('r-ship');
+    if (shipTab && rShip) {
+      shipTab.addEventListener('click', function(e) {
+        if (rShip.checked) {
+          e.preventDefault();
+          if (!currentFileId) {
+            alert('先に上の「🚢 対象船」から日付・船名を選択してください。');
+            return;
+          }
+          if (!isShipMicListening) {
+            if (typeof window.pauseListVoiceForTabSwitch === 'function') {
+              window.pauseListVoiceForTabSwitch();
+            }
+            isShipMicListening = true;
+            isShipVoiceActive = true;
+            window.spVoiceUserEnabled = true;
+            updateShipTabVoiceUI();
+            speakSpText('音声オン');
+            ensureSharedVoiceRecognition();
+          } else {
+            stopAllShipAndSpVoice();
+            updateShipTabVoiceUI();
+          }
+        } else {
+          setTimeout(updateShipTabVoiceUI, 10);
+        }
+      });
+    }
+
     var spModal = document.getElementById('sp-modal');
     if (spModal) {
       var obs = new MutationObserver(function() {
         if (spModal.style.display === 'block') {
           ensureSpVoiceUI();
-          setTimeout(autoStartSpVoiceIfEnabled, 80);
-        } else if (spModal.style.display === 'none' && isSpMicListening) {
-          stopSpVoiceRecognition();
+          setTimeout(autoStartSpVoiceIfEnabled, 60);
+        } else if (spModal.style.display === 'none') {
+          isSpMicListening = false;
+          isSpVoiceActive = false;
           updateSpVoiceBtnUI();
+          if (isShipMicListening) {
+            isShipVoiceActive = true;
+            updateShipTabVoiceUI();
+            ensureSharedVoiceRecognition();
+          } else if (spRecognition) {
+            try { spRecognition.abort(); } catch (e) {}
+            spRecognition = null;
+          }
         }
       });
       obs.observe(spModal, { attributes: true, attributeFilter: ['style'] });
@@ -9144,9 +9433,11 @@ window.syncShipSelectionLock = function() {
     var tabRadios = document.querySelectorAll('input[name="tab"]');
     for (var t = 0; t < tabRadios.length; t++) {
       tabRadios[t].addEventListener('change', function() {
-        var rShip = document.getElementById('r-ship');
-        if (!rShip || !rShip.checked) {
+        if (rShip && rShip.checked) {
+          updateShipTabVoiceUI();
+        } else {
           window.pauseSpVoiceForTabSwitch();
+          updateShipTabVoiceUI();
         }
       });
     }
@@ -9156,6 +9447,7 @@ window.syncShipSelectionLock = function() {
       shipSel.addEventListener('change', function() {
         window.spVoiceUserEnabled = false;
         window.pauseSpVoiceForTabSwitch();
+        updateShipTabVoiceUI();
       });
     }
   });
