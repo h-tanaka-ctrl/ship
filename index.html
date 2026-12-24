@@ -571,13 +571,14 @@ function makeVoiceDoneKey(bc, pk, wt) {
 function rebuildList(list){
   var d=list||new Array(),tb=document.getElementById('list');tb.innerHTML='';
   document.getElementById('cnt').textContent=d.length;
-  d.forEach(function(p){
+  d.forEach(function(p, listIdx){
     var keyId = makeVoiceDoneKey(p.barcode, p.packNo, p.weight);
     if (window.voiceDoneKeys && window.voiceDoneKeys[keyId]) {
       p.inspected = '検収済';
     }
     var ok=(p.inspected==='検収済'),tr=document.createElement('tr');
     if(ok)tr.className='inspected-row';
+    tr.dataset.rowIdx = String(listIdx);
     tr.dataset.code = p.barcode || '';
     tr.dataset.bflag = p.bFlag || '';
     tr.dataset.oil = p.oilFlag || '';
@@ -7332,11 +7333,12 @@ document.addEventListener('DOMContentLoaded', function() {
     var groupStats = {};
     var codeDoneMap = {};
 
-    // スプレッドシートの行データ（list）と画面の行（productTrs）を上から1対1で直接同期
-    var len = Math.min(list.length, productTrs.length);
-    for (var i = 0; i < len; i++) {
-      var p = list[i];
+    // 並べ替え後も tr.dataset.rowIdx を使ってスプレッドシートの元の行と1対1で正確に同期
+    for (var i = 0; i < productTrs.length; i++) {
       var tr = productTrs[i];
+      var rIdx = (tr.dataset && tr.dataset.rowIdx !== undefined) ? parseInt(tr.dataset.rowIdx, 10) : i;
+      var p = (!isNaN(rIdx) && rIdx >= 0 && rIdx < list.length) ? list[rIdx] : null;
+      if (!p) continue;
       var wantDone = (String(p.inspected || '').trim() === '検収済');
 
       // 自分が直前に音声で確定した行だけは未検収へ戻さない
