@@ -8074,8 +8074,31 @@ window.syncShipSelectionLock = function() {
     return s;
   }
 
+  function formatWeightForSpeech(wtStr) {
+    var num = parseFloat(String(wtStr || '').replace(/,/g, ''));
+    if (isNaN(num)) return String(wtStr || '');
+    var intVal = Math.round(num);
+    if (intVal >= 1000) {
+      var tons = Math.floor(intVal / 1000);
+      var rem = intVal % 1000;
+      if (rem === 0) {
+        return tons + 'トン';
+      }
+      return tons + 'トン' + rem;
+    }
+    return intVal + 'キロ';
+  }
+
   function extractWeightNumberFromSpeech(transcript) {
-    var s = normalizeSpeechHalfWidth(transcript).replace(/,/g, '').replace(/．/g, '.');
+    var s = normalizeSpeechHalfWidth(transcript).replace(/,/g, '').replace(/．/g, '.').replace(/\s+/g, '');
+    var tonMatch = s.match(/(\d+)(?:トン|とん|t|T|㌧)(\d+)?/);
+    if (tonMatch) {
+      var tons = parseInt(tonMatch[1], 10);
+      var kgPart = tonMatch[2] ? parseInt(tonMatch[2], 10) : 0;
+      if (!isNaN(tons)) {
+        return String(tons * 1000 + (isNaN(kgPart) ? 0 : kgPart));
+      }
+    }
     var m = s.match(/(\d+(?:\.\d+)?)/);
     return m ? m[1] : '';
   }
@@ -8137,8 +8160,9 @@ window.syncShipSelectionLock = function() {
 
     if (pendingDupList && pendingDupList.length >= 2) {
       var spokenWt = extractWeightNumberFromSpeech(rawSpeech);
+      var spokenSpeechLabel = spokenWt ? formatWeightForSpeech(spokenWt) : 'なし';
       if (statusBanner) {
-        statusBanner.textContent = '🎤 重複[' + pendingDupCode4 + '] 重量認識：「' + rawSpeech + '」 → [' + (spokenWt || 'なし') + ']';
+        statusBanner.textContent = '🎤 重複[' + pendingDupCode4 + '] 重量認識：「' + rawSpeech + '」 → [' + spokenSpeechLabel + ']';
       }
       if (!spokenWt) return;
 
@@ -8160,13 +8184,14 @@ window.syncShipSelectionLock = function() {
       if (matchedTr) {
         var doneCode4 = pendingDupCode4;
         var doneWt = getRowPureWeight(matchedTr);
+        var doneWtSpeech = formatWeightForSpeech(doneWt);
         pendingDupList = null;
         pendingDupCode4 = '';
 
-        var confirmMsg = '下4桁 ' + doneCode4.split('').join(' ') + '、重量 ' + doneWt + ' を検収済みにしました';
+        var confirmMsg = '下4桁 ' + doneCode4.split('').join(' ') + '、重量 ' + doneWtSpeech + ' を検収済みにしました';
 
         if (statusBanner) {
-          statusBanner.textContent = '✅ 確定：' + doneCode4 + '（重量 ' + doneWt + '）を検収済みにしました';
+          statusBanner.textContent = '✅ 確定：' + doneCode4 + '（' + doneWtSpeech + '）を検収済みにしました';
           statusBanner.style.background = '#e6f4ea';
           statusBanner.style.color = '#1e8e3e';
         }
@@ -8182,10 +8207,10 @@ window.syncShipSelectionLock = function() {
         var retryWeights = [];
         for (var r = 0; r < pendingDupList.length; r++) {
           var wStr = getRowPureWeight(pendingDupList[r]);
-          if (wStr) retryWeights.push(wStr);
+          if (wStr) retryWeights.push(formatWeightForSpeech(wStr));
         }
         if (statusBanner) {
-          statusBanner.textContent = '⚠️ 重量不一致（' + spokenWt + '）：候補は ' + retryWeights.join('、') + ' です';
+          statusBanner.textContent = '⚠️ 重量不一致（' + spokenSpeechLabel + '）：候補は ' + retryWeights.join('、') + ' です';
           statusBanner.style.background = '#fff3cd';
           statusBanner.style.color = '#856404';
         }
@@ -8238,7 +8263,7 @@ window.syncShipSelectionLock = function() {
       var weightList = [];
       for (var w = 0; w < uninspectedHits.length; w++) {
         var wtVal = getRowPureWeight(uninspectedHits[w]);
-        if (wtVal) weightList.push(wtVal);
+        if (wtVal) weightList.push(formatWeightForSpeech(wtVal));
       }
 
       var flt = document.getElementById('filter');
@@ -8247,7 +8272,7 @@ window.syncShipSelectionLock = function() {
         if (typeof flt.oninput === 'function') flt.oninput();
       }
       if (statusBanner) {
-        statusBanner.textContent = '⚠️ 重複：' + code4 + ' が ' + uninspectedHits.length + '件（重量：' + weightList.join(' / ') + '）→ 重量を話してください';
+        statusBanner.textContent = '⚠️ 重複：' + code4 + ' が ' + uninspectedHits.length + '件（' + weightList.join(' / ') + '）→ 重量を話してください';
         statusBanner.style.background = '#fff3cd';
         statusBanner.style.color = '#856404';
       }
