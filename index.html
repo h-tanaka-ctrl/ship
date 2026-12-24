@@ -240,9 +240,9 @@ th{background:#f1f3f4;position:sticky;top:0}
 
    <div id="sp-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;background:rgba(0,0,0,.65);z-index:9999;padding:6px;box-sizing:border-box;overscroll-behavior:none;touch-action:none" onclick="if(event.target===this)this.style.display='none';">
     <div id="sp-modal-card" style="background:#fff;max-width:600px;margin:0 auto;padding:10px;border-radius:10px;height:90vh;max-height:90vh;display:flex;flex-direction:column;box-sizing:border-box;box-shadow:0 4px 20px rgba(0,0,0,.35);overscroll-behavior:contain;touch-action:pan-y">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <strong style="color:#1a73e8">📦 製品を選択（タップで追加）</strong>
-                  <button type="button" class="btn-c" style="margin:0;padding:12px 32px;font-size:14px;white-space:nowrap" onclick="document.getElementById('sp-modal').style.display='none';">完了</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:4px">
+        <strong style="color:#1a73e8;white-space:nowrap">📦 製品を選択</strong>
+                  <button type="button" class="btn-c" style="margin:0;padding:12px 24px;font-size:14px;white-space:nowrap" onclick="document.getElementById('sp-modal').style.display='none';">完了</button>
 
       </div>
            <input type="text" id="sp-q" placeholder="バーコード・向け先・重量で絞り込み" onkeydown="if(event.key==='Enter'){event.preventDefault();return false;}">
@@ -8478,6 +8478,399 @@ window.syncShipSelectionLock = function() {
           updateVoiceBtnUI();
         }
       });
+    }
+  });
+})();
+
+// 本船車両一覧の製品選択モーダル用 音声重量選択機能
+(function() {
+  var isSpMicListening = false;
+  var isSpVoiceActive = false;
+  var spRecognition = null;
+  var isSpSpeaking = false;
+  var spAudioCtx = null;
+
+  function wakeSpAudio(callback) {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        if (!spAudioCtx || spAudioCtx.state === 'closed') {
+          spAudioCtx = new AudioCtx();
+        }
+        if (spAudioCtx.state === 'suspended') {
+          spAudioCtx.resume();
+        }
+        var now = spAudioCtx.currentTime;
+        var osc = spAudioCtx.createOscillator();
+        var gain = spAudioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, now);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(spAudioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+    } catch (e) {}
+    setTimeout(function() {
+      if (callback) callback();
+    }, 750);
+  }
+
+  function speakSpText(text, onEndCallback) {
+    if (!('speechSynthesis' in window)) {
+      if (onEndCallback) onEndCallback();
+      return;
+    }
+    window.speechSynthesis.cancel();
+    isSpSpeaking = true;
+    if (spRecognition) {
+      try { spRecognition.abort(); } catch (e) {}
+    }
+
+    function finish() {
+      isSpSpeaking = false;
+      if (onEndCallback) onEndCallback();
+      if (isSpMicListening) {
+        setTimeout(function() {
+          if (isSpMicListening && !isSpSpeaking) {
+            startSpVoiceRecognition();
+          }
+        }, 300);
+      }
+    }
+
+    wakeSpAudio(function() {
+      var uttr = new SpeechSynthesisUtterance('　' + text);
+      uttr.lang = 'ja-JP';
+      uttr.rate = 1.0;
+      uttr.onend = finish;
+      uttr.onerror = finish;
+      window.speechSynthesis.speak(uttr);
+    });
+  }
+
+  function formatSpWeightSpeech(wtStr) {
+    var num = parseFloat(String(wtStr || '').replace(/,/g, ''));
+    if (isNaN(num)) return String(wtStr || '');
+    var intVal = Math.round(num);
+    if (intVal >= 1000) {
+      var tons = Math.floor(intVal / 1000);
+      var rem = intVal % 1000;
+      return rem === 0 ? (tons + 'トン') : (tons + 'トン' + rem);
+    }
+    return intVal + 'キロ';
+  }
+
+  function extractSpWeightFromSpeech(transcript) {
+    var map = {'〇':'0','零':'0','一':'1','二':'2','三':'3','四':'4','五':'5','六':'6','七':'7','八':'8','九':'9'};
+    var s = String(transcript || '').replace(/[〇零一二三四五六七八九]/g, function(c) {
+      return map[c] || c;
+    }).replace(/[！-～]/g, function(c) {
+      return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+    }).replace(/,/g, '').replace(/．/g, '.').replace(/\s+/g, '');
+
+    var tonMatch = s.match(/(\d+)(?:トン|とん|t|T|㌧)(\d+)?/);
+    if (tonMatch) {
+      var tons = parseInt(tonMatch[1], 10);
+      var kgPart = tonMatch[2] ? parseInt(tonMatch[2], 10) : 0;
+      if (!isNaN(tons)) {
+        return String(tons * 1000 + (isNaN(kgPart) ? 0 : kgPart));
+      }
+    }
+    var m = s.match(/(\d+(?:\.\d+)?)/);
+    return m ? m[1] : '';
+  }
+
+  function processSpVoiceInput(rawSpeech) {
+    var banner = document.getElementById('sp-voice-banner');
+    var cleanCmd = String(rawSpeech || '').replace(/\s+/g, '').toLowerCase();
+
+    if (cleanCmd === 'オン' || cleanCmd === 'おん' || cleanCmd === 'on' || cleanCmd === '音声オン' || cleanCmd === '開始') {
+      if (!isSpVoiceActive) {
+        isSpVoiceActive = true;
+        updateSpVoiceBtnUI();
+        speakSpText('音声オン');
+      }
+      return;
+    }
+
+    if (cleanCmd === 'オフ' || cleanCmd === 'おふ' || cleanCmd === 'off' || cleanCmd === '音声オフ' || cleanCmd === '停止') {
+      if (isSpVoiceActive) {
+        isSpVoiceActive = false;
+        updateSpVoiceBtnUI();
+        speakSpText('音声オフ');
+      }
+      return;
+    }
+
+    if (!isSpVoiceActive) {
+      if (banner) {
+        banner.textContent = '⏸️ 音声OFF中（「オン」と言うと再開します）';
+      }
+      return;
+    }
+
+    var spokenWt = extractSpWeightFromSpeech(rawSpeech);
+    var speechLabel = spokenWt ? formatSpWeightSpeech(spokenWt) : 'なし';
+
+    if (banner) {
+      banner.textContent = '🎤 認識：「' + rawSpeech + '」 → [' + speechLabel + ']';
+    }
+    if (!spokenWt) return;
+
+    var spList = document.getElementById('sp-list');
+    if (!spList) return;
+    var items = spList.children;
+    var targetNum = parseFloat(spokenWt);
+    var unselectedHits = [];
+    var allWeightHits = [];
+
+    for (var i = 0; i < items.length; i++) {
+      var el = items.item(i);
+      if (el.dataset.usedByOther === '1') continue;
+      var itemWtStr = String(el.dataset.wt || '').replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
+      if (!itemWtStr) continue;
+
+      if (itemWtStr === spokenWt || (!isNaN(targetNum) && parseFloat(itemWtStr) === targetNum)) {
+        allWeightHits.push(el);
+        if (el.dataset.sel !== '1') {
+          unselectedHits.push(el);
+        }
+      }
+    }
+
+    // 未選択の該当重量が1件だけの場合 → 自動タップして選択状態にする
+    if (unselectedHits.length === 1) {
+      var hitEl = unselectedHits[0];
+      var spQ = document.getElementById('sp-q');
+      if (spQ && spQ.value !== '') {
+        spQ.value = '';
+        if (typeof spQ.oninput === 'function') spQ.oninput();
+      }
+      hitEl.click();
+      if (banner) {
+        banner.textContent = '✅ 選択済：' + speechLabel + ' を追加しました';
+        banner.style.background = '#e6f4ea';
+        banner.style.color = '#1e8e3e';
+      }
+      speakSpText(speechLabel + ' を選択しました');
+      return;
+    }
+
+    // 該当する重さの製品が2件以上ある場合 → 画面上で候補の重さの製品だけに絞り込む
+    if (unselectedHits.length >= 2 || allWeightHits.length >= 2) {
+      var hitSet = unselectedHits.length >= 2 ? unselectedHits : allWeightHits;
+      var spQ = document.getElementById('sp-q');
+      if (spQ) {
+        spQ.value = spokenWt;
+      }
+      for (var k = 0; k < items.length; k++) {
+        var itemEl = items.item(k);
+        if (itemEl.dataset.usedByOther === '1') {
+          itemEl.style.display = 'none';
+        } else if (hitSet.indexOf(itemEl) !== -1) {
+          itemEl.style.display = '';
+        } else {
+          itemEl.style.display = 'none';
+        }
+      }
+      var count = hitSet.length;
+      if (banner) {
+        banner.textContent = '⚠️ ' + speechLabel + ' が ' + count + '件あります（画面からタップしてください）';
+        banner.style.background = '#fff3cd';
+        banner.style.color = '#856404';
+      }
+      speakSpText(speechLabel + ' が ' + count + '件あります。画面から選択してください。');
+      return;
+    }
+    // すでに選択済みの1件のみだった場合
+    if (allWeightHits.length === 1 && unselectedHits.length === 0) {
+      if (banner) {
+        banner.textContent = '⚠️ ' + speechLabel + ' はすでに選択済みです';
+        banner.style.background = '#fff3cd';
+        banner.style.color = '#856404';
+      }
+      speakSpText(speechLabel + ' はすでに選択済みです');
+      return;
+    }
+
+    if (banner) {
+      banner.textContent = '❌ 該当なし：' + speechLabel;
+      banner.style.background = '#fce8e6';
+      banner.style.color = '#d93025';
+    }
+    speakSpText('該当ありません');
+  }
+
+  function startSpVoiceRecognition() {
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert('お使いのブラウザは音声認識に対応していません。Google Chromeをご利用ください。');
+      isSpMicListening = false;
+      isSpVoiceActive = false;
+      updateSpVoiceBtnUI();
+      return;
+    }
+    if (spRecognition) {
+      try { spRecognition.abort(); } catch (e) {}
+    }
+
+    spRecognition = new SpeechRecognition();
+    spRecognition.lang = 'ja-JP';
+    spRecognition.interimResults = false;
+    spRecognition.continuous = true;
+
+    spRecognition.onresult = function(event) {
+      if (isSpSpeaking) return;
+      var lastIdx = event.results.length - 1;
+      if (event.results[lastIdx].isFinal) {
+        processSpVoiceInput(event.results[lastIdx][0].transcript);
+      }
+    };
+
+    spRecognition.onerror = function(event) {
+      if (event.error === 'not-allowed') {
+        alert('マイクの使用が許可されていません。ブラウザの設定でマイクを許可してください。');
+        isSpMicListening = false;
+        isSpVoiceActive = false;
+        updateSpVoiceBtnUI();
+      }
+    };
+
+    spRecognition.onend = function() {
+      if (isSpMicListening) {
+        setTimeout(function() {
+          if (isSpMicListening && !isSpSpeaking) {
+            try { spRecognition.start(); } catch (e) {}
+          }
+        }, 250);
+      }
+    };
+
+    try {
+      spRecognition.start();
+    } catch (e) {}
+  }
+
+  function stopSpVoiceRecognition() {
+    isSpMicListening = false;
+    isSpVoiceActive = false;
+    if (spRecognition) {
+      try { spRecognition.abort(); } catch (e) {}
+      spRecognition = null;
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+  }
+
+  function updateSpVoiceBtnUI() {
+    var btn = document.getElementById('btn-sp-voice');
+    var banner = document.getElementById('sp-voice-banner');
+    if (btn) {
+      if (!isSpMicListening) {
+        btn.textContent = '🎤 音声:停止';
+        btn.style.background = '#f1f3f4';
+        btn.style.color = '#333';
+        btn.style.borderColor = '#ccc';
+      } else if (isSpVoiceActive) {
+        btn.textContent = '🎤 音声:ON';
+        btn.style.background = '#d93025';
+        btn.style.color = '#fff';
+        btn.style.borderColor = '#d93025';
+      } else {
+        btn.textContent = '⏸️ 音声:OFF';
+        btn.style.background = '#fff3cd';
+        btn.style.color = '#856404';
+        btn.style.borderColor = '#f29900';
+      }
+    }
+    if (banner) {
+      banner.style.display = isSpMicListening ? 'block' : 'none';
+      if (isSpMicListening) {
+        if (isSpVoiceActive) {
+          banner.textContent = '🎤 音声ON：重量（例：15トン320）を話してください';
+          banner.style.background = '#e8f0fe';
+          banner.style.color = '#1a73e8';
+        } else {
+          banner.textContent = '⏸️ 音声OFF中（「オン」と言うと再開します）';
+          banner.style.background = '#fff3cd';
+          banner.style.color = '#856404';
+        }
+      }
+    }
+  }
+
+  function ensureSpVoiceUI() {
+    var modalCard = document.getElementById('sp-modal-card');
+    if (!modalCard) return;
+    var topHeader = modalCard.firstElementChild;
+    if (!topHeader) return;
+
+    if (!document.getElementById('btn-sp-voice')) {
+      var vBtn = document.createElement('button');
+      vBtn.id = 'btn-sp-voice';
+      vBtn.type = 'button';
+      vBtn.className = 'btn-c';
+      vBtn.textContent = '🎤 音声:停止';
+      vBtn.style.cssText = 'margin:0;padding:12px 8px;font-size:13px;font-weight:bold;white-space:nowrap';
+      vBtn.onclick = function() {
+        if (!isSpMicListening) {
+          var listVoiceBtn = document.getElementById('btn-voice-inspect');
+          if (listVoiceBtn && listVoiceBtn.textContent.indexOf('停止') === -1) {
+            listVoiceBtn.click();
+          }
+          isSpMicListening = true;
+          isSpVoiceActive = true;
+          updateSpVoiceBtnUI();
+          speakSpText('音声オン');
+          startSpVoiceRecognition();
+        } else {
+          stopSpVoiceRecognition();
+          updateSpVoiceBtnUI();
+        }
+      };
+
+      var rightGroup = topHeader.querySelector('div');
+      if (rightGroup) {
+        rightGroup.insertBefore(vBtn, rightGroup.firstChild);
+      } else {
+        var doneBtn = topHeader.querySelector('button');
+        if (doneBtn) topHeader.insertBefore(vBtn, doneBtn);
+        else topHeader.appendChild(vBtn);
+      }
+    }
+
+    if (!document.getElementById('sp-voice-banner')) {
+      var banner = document.createElement('div');
+      banner.id = 'sp-voice-banner';
+      banner.style.cssText = 'display:none;width:100%;box-sizing:border-box;margin-top:6px;padding:5px 8px;background:#e8f0fe;border:1px solid #90caf9;border-radius:4px;color:#1a73e8;font-size:12px;font-weight:bold;text-align:center';
+      var spList = document.getElementById('sp-list');
+      if (spList) {
+        modalCard.insertBefore(banner, spList);
+      } else {
+        modalCard.appendChild(banner);
+      }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    ensureSpVoiceUI();
+    setTimeout(ensureSpVoiceUI, 200);
+
+    var spModal = document.getElementById('sp-modal');
+    if (spModal) {
+      var obs = new MutationObserver(function() {
+        if (spModal.style.display === 'block') {
+          ensureSpVoiceUI();
+        } else if (spModal.style.display === 'none' && isSpMicListening) {
+          stopSpVoiceRecognition();
+          updateSpVoiceBtnUI();
+        }
+      });
+      obs.observe(spModal, { attributes: true, attributeFilter: ['style'] });
     }
   });
 })();
