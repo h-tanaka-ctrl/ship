@@ -7309,96 +7309,72 @@ document.addEventListener('DOMContentLoaded', function() {
       .replace(/^0+/, '');
   }
 
-  function makeExactRowKey(bc, pk, wt) {
-    var b = normSyncCode(bc);
-    var p = normSyncCode(pk);
-    var w = String(wt || '').replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
-    return b + '|' + p + '|' + w;
-  }
-
   function applyRealtimeProducts(list) {
     if (!Array.isArray(list)) return;
-    if (window.lastInspectActionTime && (Date.now() - window.lastInspectActionTime < 2500)) return;
-    var sigParts = [];
-    for (var i = 0; i < list.length; i++) {
-      sigParts.push((list[i].barcode || '') + ':' + (list[i].packNo || '') + ':' + (list[i].weight || '') + ':' + (list[i].inspected || ''));
-    }
-    var sig = sigParts.join('|');
-    if (sig === lastProductSig) return;
-    lastProductSig = sig;
+    // 自分が操作した直後3秒だけ上書きを待つ
+    if (window.lastInspectActionTime && (Date.now() - window.lastInspectActionTime < 3000)) return;
 
     var tb = document.getElementById('list');
     if (!tb) return;
 
-    var exactMap = {};
-    var codeMap = {};
-    for (var j = 0; j < list.length; j++) {
-      var itemDone = (list[j].inspected === '検収済');
-      var exKey = makeExactRowKey(list[j].barcode, list[j].packNo, list[j].weight);
-      if (exKey) exactMap[exKey] = itemDone;
-      var cKey = normSyncCode(list[j].barcode);
-      if (cKey) {
-        codeMap[cKey] = codeMap[cKey] || itemDone;
-      }
-    }
-
-    var changed = false;
+    // 画面上の商品行だけを上から順に取得（向け先見出し行を除外）
+    var productTrs = [];
     var rows = tb.rows;
-    var groupStats = {};
-
     for (var r = 0; r < rows.length; r++) {
       var tr = rows.item(r);
-      if (tr.classList.contains('dest-group-row') || tr.cells.length < 8) continue;
-
-      var rawBc = tr.dataset.code || (tr.cells.item(1).firstChild ? tr.cells.item(1).firstChild.textContent : tr.cells.item(1).textContent);
-      var codeKey = normSyncCode(rawBc);
-      var trimCode = String(rawBc || '').trim();
-
-      var rowPkClone = tr.cells.item(7).cloneNode(true);
-      var rowOldBadge = rowPkClone.querySelector('.list-ship-badge');
-      if (rowOldBadge) rowOldBadge.parentNode.removeChild(rowOldBadge);
-      var trimPack = rowPkClone.textContent.trim();
-
-      var wtNode = tr.cells.item(5).firstChild;
-      var trimWt = (wtNode ? wtNode.textContent : tr.cells.item(5).textContent).replace(/,/g, '').replace(/[^0-9.]/g, '').trim();
-
-      var rowLockKey = trimCode + '|' + trimPack + '|' + trimWt;
-      if (typeof inspectLockMap !== 'undefined' && (inspectLockMap[trimCode] || inspectLockMap[rowLockKey])) {
-        continue;
-      }
-
-      var exactKey = makeExactRowKey(rawBc, trimPack, trimWt);
-      var hasExact = Object.prototype.hasOwnProperty.call(exactMap, exactKey);
-      var hasCode = Object.prototype.hasOwnProperty.call(codeMap, codeKey);
-
-      if (hasExact || hasCode) {
-        var wantDone = hasExact ? !!exactMap[exactKey] : !!codeMap[codeKey];
-        if (typeof makeVoiceDoneKey === 'function') {
-          var vKeyId = makeVoiceDoneKey(rawBc, trimPack, trimWt);
-          if (window.voiceDoneKeys && window.voiceDoneKeys[vKeyId]) {
-            wantDone = true;
-          }
-        }
-        var btn = tr.cells.item(0).querySelector('button');
-        var curDone = btn ? (btn.textContent.indexOf('検収済') !== -1) : false;
-
-        if (curDone !== wantDone) {
-          changed = true;
-          if (btn) {
-            btn.className = wantDone ? 'btn-inspected' : 'btn-uninspected';
-            btn.textContent = wantDone ? '✅ 検収済' : '未検収';
-          }
-          if (wantDone) tr.classList.add('inspected-row');
-          else tr.classList.remove('inspected-row');
-        }
-
-        var dName = tr.dataset.destGroup || tr.cells.item(2).textContent.trim() || '(向け先なし)';
-        if (!groupStats[dName]) groupStats[dName] = { total: 0, done: 0 };
-        groupStats[dName].total++;
-        if (wantDone) groupStats[dName].done++;
+      if (!tr.classList.contains('dest-group-row') && tr.cells.length >= 8) {
+        productTrs.push(tr);
       }
     }
+    if (productTrs.length === 0) return;
 
+    var changed = false;
+    var groupStats = {};
+    var codeDoneMap = {};
+
+    // スプレッドシートの行データ（list）と画面の行（productTrs）を上から1対1で直接同期
+    var len = Math.min(list.length, productTrs.length);
+    for (var i = 0; i < len; i++) {
+      var p = list[i];
+      var tr = productTrs[i];
+      var wantDone = (String(p.inspected || '').trim() === '検収済');
+
+      // 自分が直前に音声で確定した行だけは未検収へ戻さない
+      if (!wantDone && typeof makeVoiceDoneKey === 'function' && window.voiceDoneKeys) {
+        var vKey = makeVoiceDoneKey(p.barcode, p.packNo, p.weight);
+        if (window.voiceDoneKeys[vKey]) {
+          wantDone = true;
+        }
+      }
+
+      var cKey = normSyncCode(p.barcode);
+      if (cKey) {
+        codeDoneMap[cKey] = codeDoneMap[cKey] || wantDone;
+      }
+
+      var btn = tr.cells.item(0).querySelector('button');
+      var curDone = btn ? (btn.textContent.indexOf('検収済') !== -1) : false;
+
+      if (curDone !== wantDone) {
+        changed = true;
+        if (btn) {
+          btn.className = wantDone ? 'btn-inspected' : 'btn-uninspected';
+          btn.textContent = wantDone ? '✅ 検収済' : '未検収';
+        }
+        if (wantDone) {
+          tr.classList.add('inspected-row');
+        } else {
+          tr.classList.remove('inspected-row');
+        }
+      }
+
+      var dName = tr.dataset.destGroup || tr.cells.item(2).textContent.trim() || '(向け先なし)';
+      if (!groupStats[dName]) groupStats[dName] = { total: 0, done: 0 };
+      groupStats[dName].total++;
+      if (wantDone) groupStats[dName].done++;
+    }
+
+    // 向け先グループ見出しの「検収済 ○」件数と背景色を更新
     for (var h = 0; h < rows.length; h++) {
       var hTr = rows.item(h);
       if (!hTr.classList.contains('dest-group-row')) continue;
@@ -7422,14 +7398,15 @@ document.addEventListener('DOMContentLoaded', function() {
       }
     }
 
+    // 検索画面を表示中の場合はバッジもスプレッドシートに合わせる
     var detailCard = document.getElementById('detail-card');
     var dCode = document.getElementById('d-code');
     var scanBadge = document.getElementById('scan-badge');
     if (detailCard && detailCard.style.display === 'block' && dCode && scanBadge) {
       var shownRaw = (dCode.textContent || '').replace(/^バーコード:\s*/, '').trim();
       var shownKey = normSyncCode(shownRaw);
-      if (shownKey && Object.prototype.hasOwnProperty.call(codeMap, shownKey)) {
-        var isShownDone = !!codeMap[shownKey];
+      if (shownKey && Object.prototype.hasOwnProperty.call(codeDoneMap, shownKey)) {
+        var isShownDone = !!codeDoneMap[shownKey];
         if (isShownDone && scanBadge.textContent.indexOf('記録中') === -1) {
           scanBadge.className = 'badge';
           scanBadge.textContent = '✅ 検収済';
