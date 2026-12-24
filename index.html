@@ -560,7 +560,16 @@ function toggleInspect(b, el) {
   }).toggleInspect(b);
 }
 function rebuildList(list){
+  var d=list||new Array(),tb=document.getElementById('function rebuildList(list){
   var d=list||new Array(),tb=document.getElementById('list');tb.innerHTML='';
+  document.getElementById('cnt').textContent=d.length;
+    d.forEach(function(p){
+    var keyId = String(p.barcode || '') + '|' + String(p.packNo || '') + '|' + String(p.weight || '').replace(/,/g, '').trim();
+    if (window.voiceDoneKeys && window.voiceDoneKeys[keyId]) {
+      p.inspected = '検収済';
+    }
+    var ok=(p.inspected==='検収済'),tr=document.createElement('tr');
+list');tb.innerHTML='';
   document.getElementById('cnt').textContent=d.length;
     d.forEach(function(p){
     var ok=(p.inspected==='検収済'),tr=document.createElement('tr');
@@ -7200,6 +7209,7 @@ function onSelectShipFile(fileId) {
 function loadAllDataForCurrentFile() {
   if (!currentFileId) return;
 
+  window.voiceDoneKeys = {};
   openDests = {};
   cachedShipRows = new Array();
   selectedMooring = '';
@@ -8271,9 +8281,10 @@ window.syncShipSelectionLock = function() {
 
         if (typeof checkAllDone === 'function') checkAllDone();
 
-        // 直近確定リストに保持し、通信完了前の再描画で消えないよう保護
-        window.voiceConfirmedPacks = window.voiceConfirmedPacks || {};
-        if (targetPackNo) window.voiceConfirmedPacks[targetPackNo] = Date.now();
+        // 確定した製品キーを永続記録し、再描画で絶対に「未検収」へ戻らないよう固定
+        window.voiceDoneKeys = window.voiceDoneKeys || {};
+        var doneKeyId = targetBarcode + '|' + targetPackNo + '|' + String(doneWt || '').replace(/,/g, '').trim();
+        window.voiceDoneKeys[doneKeyId] = true;
 
         window.lastInspectActionTime = Date.now();
         window.inspectReqGen = (window.inspectReqGen || 0) + 1;
@@ -8283,14 +8294,6 @@ window.syncShipSelectionLock = function() {
           if (targetBarcode && typeof inspectLockMap !== 'undefined') inspectLockMap[targetBarcode] = true;
           google.script.run.withSuccessHandler(function(list) {
             if (targetBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[targetBarcode];
-            if (Array.isArray(list) && window.voiceConfirmedPacks) {
-              for (var k = 0; k < list.length; k++) {
-                var pk = String(list[k].packNo || '').trim();
-                if (pk && window.voiceConfirmedPacks[pk] && (Date.now() - window.voiceConfirmedPacks[pk] < 15000)) {
-                  list[k].inspected = '検収済';
-                }
-              }
-            }
             if (myGen === window.inspectReqGen && typeof rebuildList === 'function') {
               window.lastInspectActionTime = Date.now();
               rebuildList(list);
@@ -8425,9 +8428,10 @@ window.syncShipSelectionLock = function() {
 
       if (typeof checkAllDone === 'function') checkAllDone();
 
-      // 直近確定リストに保持（1件目・2件目どちらも消えないよう保護）
-      window.voiceConfirmedPacks = window.voiceConfirmedPacks || {};
-      if (singlePackNo) window.voiceConfirmedPacks[singlePackNo] = Date.now();
+      // 確定した製品キーを永続記録し、再描画で絶対に「未検収」へ戻らないよう固定
+      window.voiceDoneKeys = window.voiceDoneKeys || {};
+      var singleKeyId = singleBarcode + '|' + singlePackNo + '|' + String(singleWt || '').replace(/,/g, '').trim();
+      window.voiceDoneKeys[singleKeyId] = true;
 
       window.lastInspectActionTime = Date.now();
       window.inspectReqGen = (window.inspectReqGen || 0) + 1;
@@ -8437,14 +8441,6 @@ window.syncShipSelectionLock = function() {
         if (singleBarcode && typeof inspectLockMap !== 'undefined') inspectLockMap[singleBarcode] = true;
         google.script.run.withSuccessHandler(function(list) {
           if (singleBarcode && typeof inspectLockMap !== 'undefined') delete inspectLockMap[singleBarcode];
-          if (Array.isArray(list) && window.voiceConfirmedPacks) {
-            for (var k = 0; k < list.length; k++) {
-              var pk = String(list[k].packNo || '').trim();
-              if (pk && window.voiceConfirmedPacks[pk] && (Date.now() - window.voiceConfirmedPacks[pk] < 15000)) {
-                list[k].inspected = '検収済';
-              }
-            }
-          }
           if (singleGen === window.inspectReqGen && typeof rebuildList === 'function') {
             window.lastInspectActionTime = Date.now();
             rebuildList(list);
